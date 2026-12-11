@@ -114,7 +114,9 @@ jobs:
           echo "=== Inject KernelSU v0.9.5 ==="
           curl -fLSs "$KSU_SETUP" -o ksu-setup.sh
           [ -s ksu-setup.sh ] || { echo "KSU setup.sh download failed"; exit 1; }
-          bash ksu-setup.sh
+          # 必须显式传 tag：v0.9.5 的 setup.sh 无参数时会 checkout 仓库当前最新 tag（现在是 3.x），
+          # 那套代码在 4.19 上引用 linux/pgtable.h，无法编译。
+          bash ksu-setup.sh v0.9.5
 
           # KernelSU v0.9.5 的 init.c 使用了 5.x 才有的 MODULE_IMPORT_NS 宏，
           # 在 4.19 上会被 clang 解析成函数声明而报错；这行只是命名空间声明，删掉不影响功能。
