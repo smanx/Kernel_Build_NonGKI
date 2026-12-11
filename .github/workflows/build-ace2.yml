@@ -64,9 +64,14 @@ jobs:
 
           # 注意：这些工具链里的可执行文件常常是符号链接，不能用 -type f / -perm
           find_bin() {
-            local root="$1" name="$2"
-            find "$root" -maxdepth 6 -name "$name" 2>/dev/null | while IFS= read -r p; do
-              if [ -x "$p" ]; then dirname "$p"; return 0; fi
+            local root="$1" name="$2" p
+            # -mindepth 1 很关键：否则会匹配到 root 目录自身（如 toolchain/clang），
+            # 目录的 -x 也为真，导致把目录当成可执行文件路径。
+            find "$root" -mindepth 1 -maxdepth 6 -name "$name" 2>/dev/null | while IFS= read -r p; do
+              if { [ -f "$p" ] || [ -L "$p" ]; } && [ -x "$p" ]; then
+                dirname "$p"
+                return 0
+              fi
             done
           }
 
@@ -83,6 +88,9 @@ jobs:
             echo "toolchain not found"
             exit 1
           fi
+
+          # 自检：确认找到的确实是能执行的 clang
+          "$CLANG_BIN/clang" --version | head -1
 
           echo "CLANG_BIN=$CLANG_BIN" >> $GITHUB_ENV
           echo "GCC64_BIN=$GCC64_BIN" >> $GITHUB_ENV
