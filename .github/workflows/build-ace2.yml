@@ -60,14 +60,27 @@ jobs:
           curl -fL "$GCC32_URL" -o gcc32.tar.xz --connect-timeout 60 --retry 5 --retry-delay 5
           mkdir -p gcc32 && tar -xf gcc32.tar.xz -C gcc32 && rm -f gcc32.tar.xz
 
-          CLANG_BIN=$(find "$PWD/clang" -maxdepth 5 -type f -name clang -perm -111 | head -1 | xargs -r dirname)
-          GCC64_BIN=$(find "$PWD/gcc64" -maxdepth 5 -type f -name aarch64-linux-android-gcc -perm -111 | head -1 | xargs -r dirname)
-          GCC32_BIN=$(find "$PWD/gcc32" -maxdepth 5 -type f -name arm-linux-androideabi-gcc -perm -111 | head -1 | xargs -r dirname)
+          # 注意：这些工具链里的可执行文件常常是符号链接，不能用 -type f / -perm
+          find_bin() {
+            local root="$1" name="$2"
+            find "$root" -maxdepth 6 -name "$name" 2>/dev/null | while IFS= read -r p; do
+              if [ -x "$p" ]; then dirname "$p"; return 0; fi
+            done
+          }
+
+          CLANG_BIN=$(find_bin "$PWD/clang" clang)
+          GCC64_BIN=$(find_bin "$PWD/gcc64" aarch64-linux-android-gcc)
+          GCC32_BIN=$(find_bin "$PWD/gcc32" arm-linux-androideabi-gcc)
 
           echo "CLANG_BIN=$CLANG_BIN"
           echo "GCC64_BIN=$GCC64_BIN"
           echo "GCC32_BIN=$GCC32_BIN"
-          [ -n "$CLANG_BIN" ] && [ -n "$GCC64_BIN" ] && [ -n "$GCC32_BIN" ] || { echo "toolchain not found"; exit 1; }
+          if [ -z "$CLANG_BIN" ] || [ -z "$GCC64_BIN" ] || [ -z "$GCC32_BIN" ]; then
+            echo "=== toolchain layout (first 60 paths) ==="
+            find "$PWD/clang" "$PWD/gcc64" "$PWD/gcc32" -maxdepth 3 2>/dev/null | head -60
+            echo "toolchain not found"
+            exit 1
+          fi
 
           echo "CLANG_BIN=$CLANG_BIN" >> $GITHUB_ENV
           echo "GCC64_BIN=$GCC64_BIN" >> $GITHUB_ENV
