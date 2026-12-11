@@ -168,8 +168,17 @@ jobs:
           {
             echo "=== kernel build failure ==="
             echo "run: $GITHUB_RUN_ID"
-            echo "step tail of kernel/source/build.log:"
-            tail -200 kernel/source/build.log 2>/dev/null || echo "no build.log"
+            echo "=== error lines ==="
+            grep -n -iE 'error:|fatal error|Error [0-9]+|undefined reference|No rule to make|Permission denied|cannot find' kernel/source/build.log 2>/dev/null | tail -100 || echo "no error lines matched"
+            echo "=== context around first error ==="
+            first=$(grep -n -iE 'error:|fatal error' kernel/source/build.log 2>/dev/null | head -1 | cut -d: -f1)
+            if [ -n "$first" ]; then
+              start=$((first > 25 ? first - 25 : 1))
+              end=$((first + 25))
+              sed -n "${start},${end}p" kernel/source/build.log 2>/dev/null
+            fi
+            echo "=== last 80 lines ==="
+            tail -80 kernel/source/build.log 2>/dev/null || echo "no build.log"
           } > debug/build-failure.log
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
