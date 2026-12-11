@@ -23,9 +23,9 @@ jobs:
       GCC32_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz
       STOCK_BOOT_GZ: boot/PDHM00_coloros13_stock_boot.img.gz
       DS_PATCH_BASE: https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/non-GKI
-      # KernelSU-Next legacy 注入的 v3.4.2 代码在 4.19 上引用了不存在的
-      # linux/pgtable.h，无法编译；ReSukiSU 是 Next 系对 non-GKI/4.19 兼容的分支。
-      KSU_SETUP: https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh
+      # KernelSU v0.9.5 是最后一个支持 non-GKI/4.19 的官方版本，
+      # 使用 kprobes，不需要手动在内核源码里插 hook。
+      KSU_SETUP: https://raw.githubusercontent.com/tiann/KernelSU/v0.9.5/kernel/setup.sh
 
     steps:
       - name: Checkout
@@ -106,12 +106,12 @@ jobs:
           cd kernel/source
           echo "kernel version: $(make kernelversion 2>/dev/null || echo unknown)"
 
-      - name: Inject ReSukiSU and Droidspaces patches
+      - name: Inject KernelSU v0.9.5 and Droidspaces patches
         run: |
           set -e
           cd kernel/source
 
-          echo "=== Inject ReSukiSU ==="
+          echo "=== Inject KernelSU v0.9.5 ==="
           curl -fLSs "$KSU_SETUP" -o ksu-setup.sh
           [ -s ksu-setup.sh ] || { echo "KSU setup.sh download failed"; exit 1; }
           bash ksu-setup.sh
@@ -152,9 +152,6 @@ jobs:
           # 关闭 samples：它会触发 headers_install，而这棵 vendor 树的
           # smartpa_pm.h 注释不合法，会让 unifdef 报错中断构建（对 boot.img 无用）。
           echo "# CONFIG_SAMPLES is not set" >> out/.config
-          # ReSukiSU/BakaSU 默认 Tracepoint hook 只支持 GKI2(5.10+)，4.19 必须改 manual hook
-          ./scripts/config --file out/.config -d CONFIG_KSU_TRACEPOINT_HOOK
-          ./scripts/config --file out/.config -e CONFIG_KSU_MANUAL_HOOK
           make O=out CC=clang olddefconfig
 
           echo "=== verify key configs ==="
