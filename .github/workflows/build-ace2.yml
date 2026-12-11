@@ -10,6 +10,8 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 120
+    permissions:
+      contents: write
 
     env:
       KERNEL_REPO: https://github.com/jacid233/android_kernel_oplus_sm8250.git
@@ -148,10 +150,25 @@ jobs:
       - name: Dump build log on failure
         if: failure()
         run: |
-          echo "### Build kernel failure (last 120 lines)" >> $GITHUB_STEP_SUMMARY
+          echo "### Build kernel failure (last 200 lines)" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          tail -120 kernel/source/build.log >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "no build.log" >> $GITHUB_STEP_SUMMARY
+          tail -200 kernel/source/build.log >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "no build.log" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
+
+          # 把日志推到 ci-debug 分支，方便从仓库页面直接读取（不会触发 main 上的构建）
+          mkdir -p debug
+          {
+            echo "=== kernel build failure ==="
+            echo "run: $GITHUB_RUN_ID"
+            echo "step tail of kernel/source/build.log:"
+            tail -200 kernel/source/build.log 2>/dev/null || echo "no build.log"
+          } > debug/build-failure.log
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout -B ci-debug
+          git add -f debug/build-failure.log
+          git commit -m "ci: kernel build failure log ($GITHUB_RUN_ID)" || true
+          git push -f origin ci-debug || true
 
       - name: Repack boot.img
         run: |
