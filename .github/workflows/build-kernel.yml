@@ -321,7 +321,23 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo apt-get update
-          sudo apt-get install -y kmod cpio binutils cmake binutils-aarch64-linux-gnu git wget pahole automake flex lzop bison gperf build-essential zip curl zlib1g-dev libxml2-utils bzip2 libbz2-dev libbz2-1.0 libghc-bzlib-dev squashfs-tools pngcrush schedtool dpkg-dev liblz4-tool make optipng maven libssl-dev pwgen libswitch-perl policycoreutils minicom libxml-sax-base-perl libxml-simple-perl bc libc6-dev-i386 libx11-dev lib32z-dev libgl1-mesa-dev xsltproc unzip dwarves device-tree-compiler python3 ccache git-lfs gnupg imagemagick libelf-dev libncurses5-dev libsdl1.2-dev gpart fuse2fs e2fsck-static icu-doc rsync adb fastboot libstdc++6 python-is-python3 gcc-aarch64-linux-gnu
+          # 核心依赖：必须安装成功（4.19 内核编译实际需要的）
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev libncurses-dev \
+            zlib1g-dev xz-utils lzop cpio kmod device-tree-compiler dwarves \
+            pahole rsync git curl wget unzip zip python3 ccache \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu liblz4-tool \
+            gperf libxml2-utils gawk file openssl python-is-python3
+
+          # 其它可选依赖：某些包名在不同 runner 镜像上可能不存在，装不上不阻塞编译
+          sudo apt-get install -y \
+            cmake pahole automake bzip2 libbz2-dev squashfs-tools pngcrush \
+            schedtool dpkg-dev optipng maven pwgen libswitch-perl \
+            policycoreutils minicom libxml-sax-base-perl libxml-simple-perl \
+            libc6-dev-i386 libx11-dev lib32z-dev libgl1-mesa-dev xsltproc \
+            git-lfs gnupg imagemagick libsdl1.2-dev gpart fuse2fs \
+            e2fsck-static icu-doc adb fastboot \
+            || echo "WARNING: some optional apt packages could not be installed; continuing"
           mkdir -p kernel compiler output
 
       - name: Checkout Kernel Source
