@@ -142,6 +142,9 @@ jobs:
 
           echo "=== merge Droidspaces config ==="
           cat arch/arm64/configs/droidspaces.config >> out/.config
+          # 关闭 samples：它会触发 headers_install，而这棵 vendor 树的
+          # smartpa_pm.h 注释不合法，会让 unifdef 报错中断构建（对 boot.img 无用）。
+          echo "# CONFIG_SAMPLES is not set" >> out/.config
           make O=out CC=clang olddefconfig
 
           echo "=== verify key configs ==="
@@ -172,8 +175,8 @@ jobs:
             echo "run: $GITHUB_RUN_ID"
             echo "=== error lines ==="
             grep -n -iE 'error:|fatal error|Error [0-9]+|undefined reference|No rule to make|Permission denied|cannot find' kernel/source/build.log 2>/dev/null | tail -100 || echo "no error lines matched"
-            echo "=== context around first 5 error lines ==="
-            grep -n -iE 'error:|fatal error|Error [0-9]+' kernel/source/build.log 2>/dev/null | head -5 | while IFS=: read -r n rest; do
+            echo "=== context around last 5 error lines ==="
+            grep -n -iE 'error:|fatal error|Error [0-9]+' kernel/source/build.log 2>/dev/null | tail -5 | while IFS=: read -r n rest; do
               start=$((n > 25 ? n - 25 : 1))
               end=$((n + 10))
               echo "--- line $n ---"
