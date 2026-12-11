@@ -12,6 +12,7 @@ on:
         required: false
         type: choice
         options:
+          - op4ad9.json
           - oneplus8.json
           - reno10_docker.json
           - xiaomi11_ultra.json
@@ -41,6 +42,33 @@ on:
         required: false
         type: string
         default: 'Image'
+
+      # ========== boot.img / 编译器 ==========
+      SOURCE_BOOT_IMAGE:
+        description: 'Stock boot.img 直链或仓库内相对路径 (用于重打包，必须与当前 ROM 匹配)'
+        required: false
+        type: string
+        default: ''
+      BUILD_BOOT_IMG:
+        description: '打包可 fastboot 刷入的 boot.img'
+        required: false
+        type: boolean
+        default: true
+      USE_GCC_CROSS:
+        description: '使用 clang + GCC 4.9 交叉编译 (旧 4.9~4.19 官方树需要)'
+        required: false
+        type: boolean
+        default: false
+      GCC64_SOURCE:
+        description: 'aarch64 GCC 4.9 下载地址 (默认 AOSP/LineageOS 预编译)'
+        required: false
+        type: string
+        default: 'https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/aarch64-linux-android-4.9.tar.gz'
+      GCC32_SOURCE:
+        description: 'arm32 GCC 4.9 下载地址 (默认 AOSP/LineageOS 预编译)'
+        required: false
+        type: string
+        default: 'https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz'
 
       # ========== 设备信息 ==========
       DEVICE_NAME:
@@ -122,13 +150,14 @@ on:
 
       # ========== 打包配置 ==========
       PACK_METHOD:
-        description: 'Output packaging method'
+        description: 'Output packaging method (Both = AnyKernel3 + boot.img)'
         required: false
         type: choice
         options:
+          - Both
           - Anykernel3
           - mkbootimg
-        default: 'Anykernel3'
+        default: 'Both'
       AK3_SOURCE:
         description: 'AnyKernel3 repository URL'
         required: false
@@ -212,6 +241,11 @@ jobs:
             export GENERATE_DTB=$(python3 -c "import json; print(str(json.load(open('configs/$CONFIG_FILE')).get('GENERATE_DTB', False)).lower())")
             export GENERATE_CHIP=$(python3 -c "import json; print(json.load(open('configs/$CONFIG_FILE')).get('GENERATE_CHIP', 'qcom'))")
             export FREE_MORE_SPACE=$(python3 -c "import json; print(str(json.load(open('configs/$CONFIG_FILE')).get('FREE_MORE_SPACE', False)).lower())")
+            export SOURCE_BOOT_IMAGE=$(python3 -c "import json; print(json.load(open('configs/$CONFIG_FILE')).get('SOURCE_BOOT_IMAGE', ''))")
+            export BUILD_BOOT_IMG=$(python3 -c "import json; print(str(json.load(open('configs/$CONFIG_FILE')).get('BUILD_BOOT_IMG', True)).lower())")
+            export USE_GCC_CROSS=$(python3 -c "import json; print(str(json.load(open('configs/$CONFIG_FILE')).get('USE_GCC_CROSS', False)).lower())")
+            export GCC64_SOURCE=$(python3 -c "import json; print(json.load(open('configs/$CONFIG_FILE')).get('GCC64_SOURCE', 'https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/aarch64-linux-android-4.9.tar.gz'))")
+            export GCC32_SOURCE=$(python3 -c "import json; print(json.load(open('configs/$CONFIG_FILE')).get('GCC32_SOURCE', 'https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz'))")
             
             # 获取自定义脚本列表
             CUSTOM_SCRIPTS_JSON=$(python3 -c "import json; print(json.dumps(json.load(open('configs/$CONFIG_FILE')).get('CUSTOM_SCRIPTS', [])))")
@@ -227,30 +261,41 @@ jobs:
             echo "Config: $KERNEL_CONFIG"
           else
             echo "Using manual configuration from inputs"
-            export KERNEL_SOURCE="$KERNEL_SOURCE"
-            export KERNEL_BRANCH="$KERNEL_BRANCH"
-            export KERNEL_CONFIG="$KERNEL_CONFIG"
-            export KERNEL_IMAGE_NAME="$KERNEL_IMAGE_NAME"
-            export CLANG_SOURCE="$CLANG_SOURCE"
-            export DEVICE_NAME="$DEVICE_NAME"
-            export DEVICE_CODENAME="$DEVICE_CODENAME"
-            export ENABLE_KERNELSU="$ENABLE_KERNELSU"
-            export KERNELSU_BRANCH="$KERNELSU_BRANCH"
-            export KERNELSU_AUTO_FORK="$KERNELSU_AUTO_FORK"
-            export ENABLE_SUSFS="$ENABLE_SUSFS"
-            export SUSFS_FIXED="$SUSFS_FIXED"
-            export PACK_METHOD="$PACK_METHOD"
+            export KERNEL_SOURCE="${{ inputs.KERNEL_SOURCE }}"
+            export KERNEL_BRANCH="${{ inputs.KERNEL_BRANCH }}"
+            export KERNEL_CONFIG="${{ inputs.KERNEL_CONFIG }}"
+            export KERNEL_IMAGE_NAME="${{ inputs.KERNEL_IMAGE_NAME }}"
+            export CLANG_SOURCE="${{ inputs.CLANG_SOURCE }}"
+            export DEVICE_NAME="${{ inputs.DEVICE_NAME }}"
+            export DEVICE_CODENAME="${{ inputs.DEVICE_CODENAME }}"
+            export ENABLE_KERNELSU="${{ inputs.ENABLE_KERNELSU }}"
+            export KERNELSU_BRANCH="${{ inputs.KERNELSU_BRANCH }}"
+            export KERNELSU_AUTO_FORK="${{ inputs.KERNELSU_AUTO_FORK }}"
+            export ENABLE_SUSFS="${{ inputs.ENABLE_SUSFS }}"
+            export SUSFS_FIXED="${{ inputs.SUSFS_FIXED }}"
+            export PACK_METHOD="${{ inputs.PACK_METHOD }}"
             export AK3_SOURCE="${{ inputs.AK3_SOURCE }}"
             export AK3_BRANCH="${{ inputs.AK3_BRANCH }}"
-            export PACK_KMODULES="$PACK_KMODULES"
-            export REKERNEL_ENABLE="$REKERNEL_ENABLE"
-            export DROIDSPACES_ENABLE="$DROIDSPACES_ENABLE"
-            export HOOK_METHOD="$HOOK_METHOD"
-            export KERNEL_PATCH="$KERNEL_PATCH"
-            export BASEBAND_GUARD_ENABLE="$BASEBAND_GUARD_ENABLE"
-            export GENERATE_DTB="$GENERATE_DTB"
-            export GENERATE_CHIP="$GENERATE_CHIP"
-            export FREE_MORE_SPACE="$FREE_MORE_SPACE"
+            export PACK_KMODULES="${{ inputs.PACK_KMODULES }}"
+            export REKERNEL_ENABLE="${{ inputs.REKERNEL_ENABLE }}"
+            export DROIDSPACES_ENABLE="${{ inputs.DROIDSPACES_ENABLE }}"
+            export HOOK_METHOD="${{ inputs.HOOK_METHOD }}"
+            export KERNEL_PATCH="${{ inputs.KERNEL_PATCH }}"
+            export BASEBAND_GUARD_ENABLE="${{ inputs.BASEBAND_GUARD_ENABLE }}"
+            export GENERATE_DTB="${{ inputs.GENERATE_DTB }}"
+            export GENERATE_CHIP="${{ inputs.GENERATE_CHIP }}"
+            export FREE_MORE_SPACE="${{ inputs.FREE_MORE_SPACE }}"
+            export SOURCE_BOOT_IMAGE="${{ inputs.SOURCE_BOOT_IMAGE }}"
+            export BUILD_BOOT_IMG="${{ inputs.BUILD_BOOT_IMG }}"
+            export USE_GCC_CROSS="${{ inputs.USE_GCC_CROSS }}"
+            export GCC64_SOURCE="${{ inputs.GCC64_SOURCE }}"
+            export GCC32_SOURCE="${{ inputs.GCC32_SOURCE }}"
+          fi
+
+          # workflow 手动输入的 boot.img 直链优先于配置文件
+          if [ -n "${{ inputs.SOURCE_BOOT_IMAGE }}" ]; then
+            export SOURCE_BOOT_IMAGE="${{ inputs.SOURCE_BOOT_IMAGE }}"
+            echo "SOURCE_BOOT_IMAGE overridden by workflow input"
           fi
           
           # 导出环境变量
@@ -278,6 +323,11 @@ jobs:
           echo "GENERATE_DTB=$GENERATE_DTB" >> $GITHUB_ENV
           echo "GENERATE_CHIP=$GENERATE_CHIP" >> $GITHUB_ENV
           echo "FREE_MORE_SPACE=$FREE_MORE_SPACE" >> $GITHUB_ENV
+          echo "SOURCE_BOOT_IMAGE=$SOURCE_BOOT_IMAGE" >> $GITHUB_ENV
+          echo "BUILD_BOOT_IMG=$BUILD_BOOT_IMG" >> $GITHUB_ENV
+          echo "USE_GCC_CROSS=$USE_GCC_CROSS" >> $GITHUB_ENV
+          echo "GCC64_SOURCE=$GCC64_SOURCE" >> $GITHUB_ENV
+          echo "GCC32_SOURCE=$GCC32_SOURCE" >> $GITHUB_ENV
 
       - name: Validate Configuration
         run: |
@@ -290,6 +340,8 @@ jobs:
           echo "KernelSU: $ENABLE_KERNELSU ($KERNELSU_AUTO_FORK)"
           echo "SuSFS: $ENABLE_SUSFS"
           echo "Pack Method: $PACK_METHOD"
+          echo "Legacy GCC cross: $USE_GCC_CROSS"
+          echo "Source boot.img: ${SOURCE_BOOT_IMAGE:-<not set>}"
           echo ""
           if [ -z "$KERNEL_SOURCE" ] || [ -z "$CLANG_SOURCE" ]; then
             echo "ERROR: Missing required configuration!"
@@ -343,6 +395,44 @@ jobs:
           fi
           
           echo "Clang prepared successfully"
+
+          # 自动定位 clang 的 bin 目录（不同发布包解压层级不同）
+          CLANG_BIN=$(find "$PWD/clang-bin" -maxdepth 4 -type f -name clang -perm -111 2>/dev/null | head -1 | xargs -r dirname)
+          if [ -z "$CLANG_BIN" ]; then
+            echo "ERROR: clang binary not found under compiler/clang-bin"
+            find "$PWD/clang-bin" -maxdepth 2 | head -20
+            exit 1
+          fi
+          echo "CLANG_BIN=$CLANG_BIN" >> $GITHUB_ENV
+          echo "Using clang from: $CLANG_BIN"
+
+          # 旧 4.19 官方树需要 GCC 4.9 交叉编译器 (aarch64 + arm32)
+          if [ "$USE_GCC_CROSS" = "true" ]; then
+            echo "Downloading GCC 4.9 cross toolchains..."
+
+            mkdir -p gcc64 gcc32
+            curl -fL "$GCC64_SOURCE" -o gcc64.tar.gz --connect-timeout 60 --retry 5 --retry-delay 5
+            tar -xf gcc64.tar.gz -C gcc64
+            rm -f gcc64.tar.gz
+
+            curl -fL "$GCC32_SOURCE" -o gcc32.tar.xz --connect-timeout 60 --retry 5 --retry-delay 5
+            tar -xf gcc32.tar.xz -C gcc32
+            rm -f gcc32.tar.xz
+
+            GCC64_BIN=$(find "$PWD/gcc64" -maxdepth 4 -type f -name 'aarch64-linux-android-gcc' -perm -111 2>/dev/null | head -1 | xargs -r dirname)
+            GCC32_BIN=$(find "$PWD/gcc32" -maxdepth 4 -type f -name 'arm-linux-androideabi-gcc' -perm -111 2>/dev/null | head -1 | xargs -r dirname)
+
+            if [ -z "$GCC64_BIN" ] || [ -z "$GCC32_BIN" ]; then
+              echo "ERROR: GCC 4.9 toolchains not found in downloaded archives"
+              echo "GCC64_BIN=$GCC64_BIN  GCC32_BIN=$GCC32_BIN"
+              find "$PWD/gcc64" "$PWD/gcc32" -maxdepth 3 | head -40
+              exit 1
+            fi
+            echo "GCC64_BIN=$GCC64_BIN" >> $GITHUB_ENV
+            echo "GCC32_BIN=$GCC32_BIN" >> $GITHUB_ENV
+            echo "Using GCC64: $GCC64_BIN"
+            echo "Using GCC32: $GCC32_BIN"
+          fi
 
       - name: Set Build Date
         run: |
@@ -415,7 +505,12 @@ jobs:
               KSU_SOURCE="https://raw.githubusercontent.com/rsuntk/KernelSU/main/kernel/setup.sh"
               ;;
             next)
-              KSU_SOURCE="https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/main/kernel/setup.sh"
+              # KSU-Next 1.x 已不再支持 non-GKI：4.19 必须用 legacy 分支
+              KSU_BRANCH="${KERNELSU_BRANCH:-legacy}"
+              if [ "$KSU_BRANCH" = "main" ] || [ -z "$KSU_BRANCH" ]; then
+                KSU_BRANCH="legacy"
+              fi
+              KSU_SOURCE="https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/$KSU_BRANCH/kernel/setup.sh"
               ;;
             resukisu)
               KSU_SOURCE="https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh"
@@ -505,13 +600,22 @@ jobs:
         if: ${{ env.DROIDSPACES_ENABLE == 'true' }}
         run: |
           cd kernel/source
-          echo "Configuring Droidspaces patches..."
-          
-          # Apply sysvipc KABI patch for kernels below 6.12
-          curl -LSs "https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/refs/heads/main/Documentation/resources/kernel-patches/GKI/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_3_4_5.patch" -o 001.GKI-below-6.12-fix_sysvipc_kabi_3_4_5.patch
-          patch -p1 < 001.GKI-below-6.12-fix_sysvipc_kabi_3_4_5.patch || true
-          
-          echo "Droidspaces patches applied"
+          echo "=== Configuring Droidspaces for non-GKI kernel ==="
+
+          DS_BASE="https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/non-GKI"
+
+          # non-GKI (<=4.19) 必须打这两个补丁，而不是 GKI 的 kABI 补丁
+          curl -fLSs "$DS_BASE/01.fix_kernel_panic_in_xt_qtaguid.patch" -o ds-01.patch
+          curl -fLSs "$DS_BASE/02.fix_restore%20cgroup%20file%20prefix%20handling%20.patch" -o ds-02.patch
+
+          patch -p1 --forward < ds-01.patch || echo "WARNING: ds-01 patch did not apply cleanly (already applied or tree differs)"
+          patch -p1 --forward < ds-02.patch || echo "WARNING: ds-02 patch did not apply cleanly (already applied or tree differs)"
+
+          # 把完整 config fragment 放进内核源码，供 Configure Kernel 步骤合并
+          cp ../../patches/droidspaces.config arch/arm64/configs/droidspaces.config
+          grep -c 'CONFIG_' arch/arm64/configs/droidspaces.config
+
+          echo "Droidspaces non-GKI patches + config fragment applied"
 
       - name: Download and Execute Custom Scripts
         run: |
@@ -531,55 +635,56 @@ jobs:
             
             # 使用 python3 解析 JSON 并下载脚本
             python3 << 'EOF'
-import json
-import subprocess
-import sys
+          import json
+          import os
+          import subprocess
+          import sys
 
-try:
-    scripts = json.loads("$CUSTOM_SCRIPTS")
-    
-    if not scripts:
-        print("No scripts to download")
-        sys.exit(0)
-    
-    for i, script in enumerate(scripts, 1):
-        url = script.get('url', '')
-        description = script.get('description', f'Script {i}')
-        should_execute = script.get('execute', True)
-        
-        if not url:
-            print(f"[{i}/{len(scripts)}] Skipping {description}: No URL provided")
-            continue
-        
-        print(f"[{i}/{len(scripts)}] Downloading: {description}")
-        print(f"  URL: {url}")
-        
-        # 下载脚本
-        result = subprocess.run(
-            ['curl', '-LSs', url, '-o', f'script_{i}.sh'],
-            capture_output=True,
-            text=True
-        )
-        
-        # 检查下载是否成功
-        import os
-        if os.path.exists(f'script_{i}.sh') and os.path.getsize(f'script_{i}.sh') > 0:
-            print(f"  ✓ Downloaded successfully")
-            
-            # 执行脚本
-            if should_execute:
-                print(f"  Executing: {description}")
-                subprocess.run(['bash', f'script_{i}.sh'], check=False)
-                print(f"  ✓ Completed: {description}")
-            else:
-                print(f"  ⊘ Skipped execution (execute=false)")
-        else:
-            print(f"  ✗ Failed to download or file is empty")
-            
-except Exception as e:
-    print(f"Error processing scripts: {e}")
-    sys.exit(1)
-EOF
+          try:
+              scripts = json.loads(os.environ.get('CUSTOM_SCRIPTS', '[]'))
+              
+              if not scripts:
+                  print("No scripts to download")
+                  sys.exit(0)
+              
+              for i, script in enumerate(scripts, 1):
+                  url = script.get('url', '')
+                  description = script.get('description', f'Script {i}')
+                  should_execute = script.get('execute', True)
+                  
+                  if not url:
+                      print(f"[{i}/{len(scripts)}] Skipping {description}: No URL provided")
+                      continue
+                  
+                  print(f"[{i}/{len(scripts)}] Downloading: {description}")
+                  print(f"  URL: {url}")
+                  
+                  # 下载脚本
+                  result = subprocess.run(
+                      ['curl', '-LSs', url, '-o', f'script_{i}.sh'],
+                      capture_output=True,
+                      text=True
+                  )
+                  
+                  # 检查下载是否成功
+                  import os
+                  if os.path.exists(f'script_{i}.sh') and os.path.getsize(f'script_{i}.sh') > 0:
+                      print(f"  ✓ Downloaded successfully")
+                      
+                      # 执行脚本
+                      if should_execute:
+                          print(f"  Executing: {description}")
+                          subprocess.run(['bash', f'script_{i}.sh'], check=False)
+                          print(f"  ✓ Completed: {description}")
+                      else:
+                          print(f"  ⊘ Skipped execution (execute=false)")
+                  else:
+                      print(f"  ✗ Failed to download or file is empty")
+                      
+          except Exception as e:
+              print(f"Error processing scripts: {e}")
+              sys.exit(1)
+          EOF
             
             # 清理临时目录
             cd ..
@@ -600,82 +705,82 @@ EOF
             
             # 使用 python3 解析 JSON 并执行命令
             python3 << 'EOF'
-import json
-import subprocess
-import sys
-import os
+          import json
+          import subprocess
+          import sys
+          import os
 
-try:
-    commands = json.loads("$CUSTOM_COMMANDS")
-    
-    if not commands:
-        print("No commands to execute")
-        sys.exit(0)
-    
-    for i, cmd_config in enumerate(commands, 1):
-        command = cmd_config.get('command', '')
-        description = cmd_config.get('description', f'Command {i}')
-        working_dir = cmd_config.get('working_directory', '')
-        continue_on_error = cmd_config.get('continue_on_error', False)
-        
-        if not command:
-            print(f"[{i}/{len(commands)}] Skipping {description}: No command provided")
-            continue
-        
-        print(f"\n[{i}/{len(commands)}] Executing: {description}")
-        print(f"  Command: {command}")
-        if working_dir:
-            print(f"  Working Directory: {working_dir}")
-        
-        # 切换到工作目录（如果指定）
-        cwd = None
-        if working_dir and os.path.isdir(working_dir):
-            cwd = os.path.abspath(working_dir)
-        
-        # 执行命令
-        try:
-            result = subprocess.run(
-                command,
-                shell=True,
-                cwd=cwd,
-                capture_output=True,
-                text=True,
-                timeout=300  # 5分钟超时
-            )
-            
-            # 输出命令结果
-            if result.stdout:
-                print(f"  STDOUT:\n{result.stdout}")
-            if result.stderr:
-                print(f"  STDERR:\n{result.stderr}")
-            
-            if result.returncode == 0:
-                print(f"  ✓ Completed successfully")
-            else:
-                if continue_on_error:
-                    print(f"  ⚠ Command failed (exit code {result.returncode}), but continuing...")
-                else:
-                    print(f"  ✗ Command failed (exit code {result.returncode})")
-                    if not continue_on_error:
-                        print(f"  Aborting due to command failure")
-                        sys.exit(1)
-                        
-        except subprocess.TimeoutExpired:
-            print(f"  ✗ Command timed out after 5 minutes")
-            if not continue_on_error:
-                sys.exit(1)
-        except Exception as e:
-            print(f"  ✗ Error executing command: {e}")
-            if not continue_on_error:
-                sys.exit(1)
-            
-except json.JSONDecodeError as e:
-    print(f"Error parsing commands JSON: {e}")
-    sys.exit(1)
-except Exception as e:
-    print(f"Error processing commands: {e}")
-    sys.exit(1)
-EOF
+          try:
+              commands = json.loads(os.environ.get('CUSTOM_COMMANDS', '[]'))
+              
+              if not commands:
+                  print("No commands to execute")
+                  sys.exit(0)
+              
+              for i, cmd_config in enumerate(commands, 1):
+                  command = cmd_config.get('command', '')
+                  description = cmd_config.get('description', f'Command {i}')
+                  working_dir = cmd_config.get('working_directory', '')
+                  continue_on_error = cmd_config.get('continue_on_error', False)
+                  
+                  if not command:
+                      print(f"[{i}/{len(commands)}] Skipping {description}: No command provided")
+                      continue
+                  
+                  print(f"\n[{i}/{len(commands)}] Executing: {description}")
+                  print(f"  Command: {command}")
+                  if working_dir:
+                      print(f"  Working Directory: {working_dir}")
+                  
+                  # 切换到工作目录（如果指定）
+                  cwd = None
+                  if working_dir and os.path.isdir(working_dir):
+                      cwd = os.path.abspath(working_dir)
+                  
+                  # 执行命令
+                  try:
+                      result = subprocess.run(
+                          command,
+                          shell=True,
+                          cwd=cwd,
+                          capture_output=True,
+                          text=True,
+                          timeout=300  # 5分钟超时
+                      )
+                      
+                      # 输出命令结果
+                      if result.stdout:
+                          print(f"  STDOUT:\n{result.stdout}")
+                      if result.stderr:
+                          print(f"  STDERR:\n{result.stderr}")
+                      
+                      if result.returncode == 0:
+                          print(f"  ✓ Completed successfully")
+                      else:
+                          if continue_on_error:
+                              print(f"  ⚠ Command failed (exit code {result.returncode}), but continuing...")
+                          else:
+                              print(f"  ✗ Command failed (exit code {result.returncode})")
+                              if not continue_on_error:
+                                  print(f"  Aborting due to command failure")
+                                  sys.exit(1)
+                                  
+                  except subprocess.TimeoutExpired:
+                      print(f"  ✗ Command timed out after 5 minutes")
+                      if not continue_on_error:
+                          sys.exit(1)
+                  except Exception as e:
+                      print(f"  ✗ Error executing command: {e}")
+                      if not continue_on_error:
+                          sys.exit(1)
+                      
+          except json.JSONDecodeError as e:
+              print(f"Error parsing commands JSON: {e}")
+              sys.exit(1)
+          except Exception as e:
+              print(f"Error processing commands: {e}")
+              sys.exit(1)
+          EOF
             
           fi
           
@@ -686,53 +791,82 @@ EOF
         run: |
           cd kernel/source
           echo "Configuring kernel with: $KERNEL_CONFIG"
-          
-          export PATH="$(pwd)/../compiler/clang-bin/bin:$PATH"
-          export CROSS_COMPILE="aarch64-linux-android-"
-          export CROSS_COMPILE_ARM32="arm-linux-androideabi-"
-          export CLANG_TRIPLE="aarch64-linux-gnu-"
-          export CLANG_PATH="$(pwd)/../compiler/clang-bin/bin"
+
           export ARCH="arm64"
           export SUBARCH="arm64"
-          
-          make O=out CC="clang" LLVM=1 $KERNEL_CONFIG
-          
-          # Adjust kernel configuration based on settings
-          if [ "$ENABLE_KERNELSU" = "true" ]; then
-            ./scripts/config --file out/.config -d CONFIG_KSU_TRACEPOINT_HOOK
-            ./scripts/config --file out/.config -e CONFIG_KSU_MANUAL_HOOK
+
+          if [ "$USE_GCC_CROSS" = "true" ]; then
+            # 旧 4.9~4.19 厂商树：clang + GCC 4.9，不用 LLVM=1
+            export PATH="$CLANG_BIN:$GCC64_BIN:$GCC32_BIN:$PATH"
+            export CROSS_COMPILE="aarch64-linux-android-"
+            export CROSS_COMPILE_ARM32="arm-linux-androideabi-"
+            export CLANG_TRIPLE="aarch64-linux-gnu-"
+            export CLANG_PATH="$CLANG_BIN"
+            echo "Legacy mode: CC=clang + GCC 4.9 cross toolchains"
+
+            make O=out CC="clang" ARCH=arm64 SUBARCH=arm64 \
+                 CROSS_COMPILE="$CROSS_COMPILE" CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" \
+                 CLANG_TRIPLE="$CLANG_TRIPLE" $KERNEL_CONFIG
+
+            # Droidspaces: 合并完整 config fragment（重复项以 fragment 为准）
+            if [ "$DROIDSPACES_ENABLE" = "true" ]; then
+              cat arch/arm64/configs/droidspaces.config >> out/.config
+              echo "Droidspaces config fragment merged"
+            fi
+
+            make O=out CC="clang" ARCH=arm64 SUBARCH=arm64 \
+                 CROSS_COMPILE="$CROSS_COMPILE" CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" \
+                 CLANG_TRIPLE="$CLANG_TRIPLE" olddefconfig
+          else
+            export PATH="$(pwd)/../compiler/clang-bin/bin:$PATH"
+            export CROSS_COMPILE="aarch64-linux-android-"
+            export CROSS_COMPILE_ARM32="arm-linux-androideabi-"
+            export CLANG_TRIPLE="aarch64-linux-gnu-"
+            export CLANG_PATH="$(pwd)/../compiler/clang-bin/bin"
+
+            make O=out CC="clang" LLVM=1 $KERNEL_CONFIG
+
+            if [ "$DROIDSPACES_ENABLE" = "true" ]; then
+              cat arch/arm64/configs/droidspaces.config >> out/.config
+              echo "Droidspaces config fragment merged"
+            fi
+            make O=out CC="clang" LLVM=1 olddefconfig
           fi
-          
-          if [ "$DROIDSPACES_ENABLE" = "true" ]; then
-            ./scripts/config --file out/.config -d CONFIG_USER_NS
-            ./scripts/config --file out/.config -e CONFIG_PID_NS
-            ./scripts/config --file out/.config -e CONFIG_IPC_NS
-            ./scripts/config --file out/.config -e CONFIG_CHECKPOINT_RESTORE
-            ./scripts/config --file out/.config -e CONFIG_SYSVIPC
-            ./scripts/config --file out/.config -e CONFIG_OVERLAY_FS
-            ./scripts/config --file out/.config -e CONFIG_CGROUP_PIDS
-            ./scripts/config --file out/.config -e CONFIG_MEMCG
-            ./scripts/config --file out/.config -e CONFIG_DEVTMPFS
-            ./scripts/config --file out/.config -e CONFIG_DEVTMPFS_MOUNT
+
+          # KSU hook 调整（仅 tiann 原版有这些符号；其它 fork 忽略）
+          if [ "$ENABLE_KERNELSU" = "true" ] && [ "$KERNELSU_AUTO_FORK" = "tiann" ]; then
+            ./scripts/config --file out/.config -d CONFIG_KSU_TRACEPOINT_HOOK 2>/dev/null || true
+            ./scripts/config --file out/.config -e CONFIG_KSU_MANUAL_HOOK 2>/dev/null || true
           fi
-          
+
           echo "Kernel configured successfully"
 
       - name: Compile Kernel
         run: |
           cd kernel/source
           echo "Starting kernel compilation..."
-          
-          export PATH="$(pwd)/../compiler/clang-bin/bin:$PATH"
-          export CROSS_COMPILE="aarch64-linux-android-"
-          export CROSS_COMPILE_ARM32="arm-linux-androideabi-"
-          export CLANG_TRIPLE="aarch64-linux-gnu-"
-          export CLANG_PATH="$(pwd)/../compiler/clang-bin/bin"
+
           export ARCH="arm64"
           export SUBARCH="arm64"
-          
-          make O=out CC="clang" LLVM=1 -j$(nproc)
-          
+
+          if [ "$USE_GCC_CROSS" = "true" ]; then
+            export PATH="$CLANG_BIN:$GCC64_BIN:$GCC32_BIN:$PATH"
+            export CROSS_COMPILE="aarch64-linux-android-"
+            export CROSS_COMPILE_ARM32="arm-linux-androideabi-"
+            export CLANG_TRIPLE="aarch64-linux-gnu-"
+            export CLANG_PATH="$CLANG_BIN"
+            make O=out CC="clang" ARCH=arm64 SUBARCH=arm64 \
+                 CROSS_COMPILE="$CROSS_COMPILE" CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" \
+                 CLANG_TRIPLE="$CLANG_TRIPLE" -j$(nproc)
+          else
+            export PATH="$(pwd)/../compiler/clang-bin/bin:$PATH"
+            export CROSS_COMPILE="aarch64-linux-android-"
+            export CROSS_COMPILE_ARM32="arm-linux-androideabi-"
+            export CLANG_TRIPLE="aarch64-linux-gnu-"
+            export CLANG_PATH="$(pwd)/../compiler/clang-bin/bin"
+            make O=out CC="clang" LLVM=1 -j$(nproc)
+          fi
+
           IMAGE_PATH="out/arch/arm64/boot/$KERNEL_IMAGE_NAME"
           if [ -f "$IMAGE_PATH" ]; then
             echo "Kernel compiled successfully: $IMAGE_PATH"
@@ -743,6 +877,49 @@ EOF
             exit 1
           fi
 
+      - name: Build boot.img (fastboot flashable)
+        if: ${{ env.BUILD_BOOT_IMG == 'true' }}
+        run: |
+          echo "=== Building boot.img ==="
+          if [ -z "$SOURCE_BOOT_IMAGE" ]; then
+            echo "ERROR: SOURCE_BOOT_IMAGE is empty. boot.img repack needs a stock boot.img from the exact same ROM."
+            echo "Set it in configs/op4ad9.json or in the workflow input."
+            exit 1
+          fi
+
+          KERNEL_IMG="$(pwd)/kernel/source/$IMAGE_PATH"
+          STOCK_BOOT="$(pwd)/output/boot-stock.img"
+          NEW_BOOT="$(pwd)/output/boot-op4ad9-${BUILD_DATE}.img"
+
+          if [[ "$SOURCE_BOOT_IMAGE" == http://* || "$SOURCE_BOOT_IMAGE" == https://* ]]; then
+            echo "Downloading stock boot.img from: $SOURCE_BOOT_IMAGE"
+            curl -fL "$SOURCE_BOOT_IMAGE" -o "${STOCK_BOOT}.download" --connect-timeout 60 --retry 5 --retry-delay 5
+            STOCK_SRC="${STOCK_BOOT}.download"
+          else
+            echo "Using stock boot.img from repository: $SOURCE_BOOT_IMAGE"
+            STOCK_SRC="$SOURCE_BOOT_IMAGE"
+          fi
+
+          # 仓库内置的是 gzip 压缩包（省空间），按需解压
+          if [[ "$STOCK_SRC" == *.gz ]]; then
+            echo "Decompressing stock boot image..."
+            gzip -dc "$STOCK_SRC" > "$STOCK_BOOT"
+            rm -f "${STOCK_BOOT}.download"
+          else
+            cp "$STOCK_SRC" "$STOCK_BOOT"
+            rm -f "${STOCK_BOOT}.download"
+          fi
+          ls -lh "$STOCK_BOOT"
+
+          bash Bin/pack-boot-image.sh "$KERNEL_IMG" "$STOCK_BOOT" "$NEW_BOOT"
+
+          if [ ! -s "$NEW_BOOT" ]; then
+            echo "ERROR: boot.img was not produced"
+            exit 1
+          fi
+          echo "BOOT_ARTIFACT=output/boot-op4ad9-${BUILD_DATE}.img" >> $GITHUB_ENV
+          ls -lh "$NEW_BOOT"
+
       - name: Generate DTB
         if: ${{ env.GENERATE_DTB == 'true' }}
         run: |
@@ -752,35 +929,75 @@ EOF
           echo "DTB generation complete"
 
       - name: Package with AnyKernel3
-        if: ${{ env.PACK_METHOD == 'Anykernel3' }}
+        if: ${{ contains(env.PACK_METHOD, 'Anykernel3') || contains(env.PACK_METHOD, 'Both') }}
         run: |
           echo "Packaging with AnyKernel3..."
           git clone -b "${{ env.AK3_BRANCH }}" "${{ env.AK3_SOURCE }}" AnyKernel3
-          
+
           # Copy kernel image
           cp kernel/source/$IMAGE_PATH AnyKernel3/
-          
+
           # Copy kernel modules if enabled
           if [ "$PACK_KMODULES" = "true" ]; then
             echo "Packing kernel modules..."
             mkdir -p AnyKernel3/modules/vendor/lib/modules
             find kernel/source/out/ -name "*.ko" -exec cp {} AnyKernel3/modules/vendor/lib/modules/ \;
           fi
-          
+
           cd AnyKernel3
-          
+
+          # 生成适配 A/B 分区的 anykernel.sh（关闭机型校验，目标是 boot 分区）
+          cat > anykernel.sh <<'AK3EOF'
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          properties() { '
+          kernel.string=KernelSU-Next + Droidspaces for OPPO Ace2 (PDHM00)
+          do.devicecheck=0
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=PDHM00
+          device.name2=OP4AD9
+          supported.versions=
+          supported.patchlevels=
+          '; }
+
+          block=auto;
+          is_slot_device=1;
+          ramdisk_compression=auto;
+
+          . tools/ak3-core.sh;
+
+          dump_boot;
+          write_boot;
+          AK3EOF
+          # heredoc 中的前导空格去掉（AK3 脚本要求顶格）
+          sed -i 's/^[[:space:]]\{10\}//' anykernel.sh
+          chmod +x anykernel.sh
+
           # Create output ZIP
-          OUTPUT_NAME="NonGKI-Kernel-$DEVICE_CODENAME-$BUILD_DATE.zip"
+          OUTPUT_NAME="AnyKernel3-KSU-Next-Droidspaces-$DEVICE_CODENAME-$BUILD_DATE.zip"
           zip -r9 "../$OUTPUT_NAME" * -x .git* README.md *placeholder
-          
-          echo "ARTIFACT_NAME=$OUTPUT_NAME" >> $GITHUB_ENV
+
+          echo "AK3_ARTIFACT=$OUTPUT_NAME" >> $GITHUB_ENV
           echo "AnyKernel3 packaging complete"
 
-      - name: Upload Artifact
+      - name: Upload AnyKernel3 zip
+        if: ${{ env.AK3_ARTIFACT != '' }}
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ env.ARTIFACT_NAME || format('NonGKI-Kernel-{0}-{1}', env.DEVICE_CODENAME, env.BUILD_DATE) }}
-          path: ${{ env.ARTIFACT_NAME || format('NonGKI-Kernel-{0}-{1}.zip', env.DEVICE_CODENAME, env.BUILD_DATE) }}
+          name: ${{ env.AK3_ARTIFACT }}
+          path: ${{ env.AK3_ARTIFACT }}
+          retention-days: 14
+
+      - name: Upload boot.img
+        if: ${{ env.BOOT_ARTIFACT != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.BOOT_ARTIFACT }}
+          path: ${{ env.BOOT_ARTIFACT }}
           retention-days: 14
 
       - name: Build Summary
@@ -796,7 +1013,9 @@ EOF
           echo "- **SuSFS**: ${{ env.ENABLE_SUSFS == 'true' && 'Enabled' || 'Disabled' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Re:Kernel**: ${{ env.REKERNEL_ENABLE == 'true' && 'Enabled' || 'Disabled' }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Droidspaces**: ${{ env.DROIDSPACES_ENABLE == 'true' && 'Enabled' || 'Disabled' }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **KernelSU branch**: $KERNELSU_BRANCH (fork: $KERNELSU_AUTO_FORK)" >> $GITHUB_STEP_SUMMARY
           echo "- **Hook Method**: $HOOK_METHOD" >> $GITHUB_STEP_SUMMARY
-          echo "- **Packaging**: $PACK_METHOD" >> $GITHUB_STEP_SUMMARY
+          echo "- **Legacy GCC cross**: $USE_GCC_CROSS" >> $GITHUB_STEP_SUMMARY
+          echo "- **Packaging**: $PACK_METHOD (AnyKernel3: ${{ env.AK3_ARTIFACT || '-' }} / boot.img: ${{ env.BOOT_ARTIFACT || '-' }})" >> $GITHUB_STEP_SUMMARY
           echo "- **Build Date**: ${{ env.BUILD_DATE }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Status**: ${{ job.status == 'success' && '✅ Success' || '❌ Failed' }}" >> $GITHUB_STEP_SUMMARY

@@ -73,6 +73,34 @@ inputs:
 - 从 **Summary** 页面下载产物
 - 通过 Magisk 刷入 ZIP 或重打包 boot.img
 
+## 预设：OPPO Ace2 (PDHM00) / ColorOS 13
+
+`configs/op4ad9.json` 是为 OPPO Ace2（骁龙 865 / SM8250，内核 4.19.157，ColorOS 13 官方系统）准备的预设：
+
+- 内核源码：`jacid233/android_kernel_oplus_sm8250` 的 `oss-t` 分支，defconfig 为 `stock_defconfig`
+- 编译器：`clang-r383902b` + GCC 4.9（`aarch64-linux-android-4.9` / `arm-linux-androideabi-4.9`）
+- Root：内置 **KernelSU-Next `legacy` 分支**（4.19 non-GKI 不能用 KSU-Next 的 main）
+- Droidspaces：应用官方 non-GKI 两个补丁（`xt_qtaguid`、`cgroup 文件前缀`）并合并 `patches/droidspaces.config`
+- 同时输出 **AnyKernel3 ZIP** 和 **可直接 `fastboot flash boot` 的 boot.img**
+
+使用方法：
+
+1. 仓库已内置一份 ColorOS 13 官方原厂 boot.img 的压缩包：`boot/PDHM00_coloros13_stock_boot.img.gz`（22 MB，解开后 96 MB），默认预设直接引用它，工作流会自动解压。
+2. 如果自己的系统版本不同，建议换成自己手机当前 ROM 的 stock boot.img（root 下 `dd if=/dev/block/by-name/boot_a`，或从同版本 OTA 提取）：放进仓库的 `boot/` 目录，或用直链。
+3. Actions → **Build Non-GKI Kernel with KSU & SuSFS** → **Run workflow**
+4. `CONFIG_FILE` 选 `op4ad9.json`；`SOURCE_BOOT_IMAGE` 可填直链或仓库内相对路径（留空则用 `op4ad9.json` 里的内置路径）。
+4. 构建完成后下载两个 artifact：`AnyKernel3-KSU-Next-Droidspaces-PDHM00-*.zip` 和 `boot-op4ad9-*.img`。
+
+刷入前务必：解锁 BL、备份 `boot_a` / `boot_b`。A/B 设备建议两个槽都刷：
+
+```bash
+fastboot flash boot_a boot.img
+fastboot flash boot_b boot.img
+fastboot reboot
+```
+
+若卡开机，先刷回备份的 stock boot；如为 AVB 校验问题，再单独处理 vbmeta（禁用校验）。
+
 ## 参数参考
 
 ### 必需参数
