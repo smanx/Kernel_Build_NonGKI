@@ -59,16 +59,6 @@ on:
         required: false
         type: boolean
         default: false
-      GCC64_SOURCE:
-        description: 'aarch64 GCC 4.9 下载地址 (默认 AOSP/LineageOS 预编译)'
-        required: false
-        type: string
-        default: 'https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/aarch64-linux-android-4.9.tar.gz'
-      GCC32_SOURCE:
-        description: 'arm32 GCC 4.9 下载地址 (默认 AOSP/LineageOS 预编译)'
-        required: false
-        type: string
-        default: 'https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz'
 
       # ========== 设备信息 ==========
       DEVICE_NAME:
@@ -111,11 +101,6 @@ on:
         required: false
         type: boolean
         default: false
-      SUSFS_FIXED:
-        description: 'Use fixed SuSFS patches'
-        required: false
-        type: boolean
-        default: false
 
       # ========== 高级功能 ==========
       REKERNEL_ENABLE:
@@ -137,11 +122,6 @@ on:
           - manual
           - trace
         default: 'syscall'
-      KERNEL_PATCH:
-        description: 'Patch kernel_read/kernel_write (for kernels ≤4.9)'
-        required: false
-        type: boolean
-        default: false
       BASEBAND_GUARD_ENABLE:
         description: 'Enable baseband guard protection'
         required: false
@@ -168,24 +148,6 @@ on:
         required: false
         type: string
         default: 'master'
-      PACK_KMODULES:
-        description: 'Pack kernel modules (.ko) into output'
-        required: false
-        type: boolean
-        default: false
-      GENERATE_DTB:
-        description: 'Generate DTB file'
-        required: false
-        type: boolean
-        default: false
-      GENERATE_CHIP:
-        description: 'Chipset for DTB generation'
-        required: false
-        type: choice
-        options:
-          - qcom
-          - mediatek
-        default: 'qcom'
 
       # ========== 构建优化 ==========
       FREE_MORE_SPACE:
@@ -212,7 +174,17 @@ jobs:
         id: config
         run: |
           CONFIG_FILE="${{ inputs.CONFIG_FILE }}"
-          
+
+          # 以下选项已移出 workflow_dispatch（上限 25 个输入），改为内置默认值；
+          # 若 CONFIG_FILE 的 JSON 里定义了同名键，仍会被下面的 JSON 分支覆盖。
+          export SUSFS_FIXED="false"
+          export PACK_KMODULES="false"
+          export KERNEL_PATCH="false"
+          export GENERATE_DTB="false"
+          export GENERATE_CHIP="qcom"
+          export GCC64_SOURCE="https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/aarch64-linux-android-4.9.tar.gz"
+          export GCC32_SOURCE="https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz"
+
           if [ -n "$CONFIG_FILE" ] && [ -f "configs/$CONFIG_FILE" ]; then
             echo "Loading configuration from: configs/$CONFIG_FILE"
             
@@ -272,24 +244,17 @@ jobs:
             export KERNELSU_BRANCH="${{ inputs.KERNELSU_BRANCH }}"
             export KERNELSU_AUTO_FORK="${{ inputs.KERNELSU_AUTO_FORK }}"
             export ENABLE_SUSFS="${{ inputs.ENABLE_SUSFS }}"
-            export SUSFS_FIXED="${{ inputs.SUSFS_FIXED }}"
             export PACK_METHOD="${{ inputs.PACK_METHOD }}"
             export AK3_SOURCE="${{ inputs.AK3_SOURCE }}"
             export AK3_BRANCH="${{ inputs.AK3_BRANCH }}"
-            export PACK_KMODULES="${{ inputs.PACK_KMODULES }}"
             export REKERNEL_ENABLE="${{ inputs.REKERNEL_ENABLE }}"
             export DROIDSPACES_ENABLE="${{ inputs.DROIDSPACES_ENABLE }}"
             export HOOK_METHOD="${{ inputs.HOOK_METHOD }}"
-            export KERNEL_PATCH="${{ inputs.KERNEL_PATCH }}"
             export BASEBAND_GUARD_ENABLE="${{ inputs.BASEBAND_GUARD_ENABLE }}"
-            export GENERATE_DTB="${{ inputs.GENERATE_DTB }}"
-            export GENERATE_CHIP="${{ inputs.GENERATE_CHIP }}"
             export FREE_MORE_SPACE="${{ inputs.FREE_MORE_SPACE }}"
             export SOURCE_BOOT_IMAGE="${{ inputs.SOURCE_BOOT_IMAGE }}"
             export BUILD_BOOT_IMG="${{ inputs.BUILD_BOOT_IMG }}"
             export USE_GCC_CROSS="${{ inputs.USE_GCC_CROSS }}"
-            export GCC64_SOURCE="${{ inputs.GCC64_SOURCE }}"
-            export GCC32_SOURCE="${{ inputs.GCC32_SOURCE }}"
           fi
 
           # workflow 手动输入的 boot.img 直链优先于配置文件
