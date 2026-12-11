@@ -1,0 +1,192 @@
+name: Build OPPO Ace2 Kernel (KernelSU-Next + Droidspaces)
+
+# 每次 push 到 main 自动构建；也可以手动触发。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    env:
+      KERNEL_REPO: https://github.com/jacid233/android_kernel_oplus_sm8250.git
+      KERNEL_BRANCH: oss-t
+      DEFCONFIG: stock_defconfig
+      KERNEL_IMAGE: Image
+      CLANG_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/clang-r383902b.tar.gz
+      GCC64_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/aarch64-linux-android-4.9.tar.gz
+      GCC32_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz
+      STOCK_BOOT_GZ: boot/PDHM00_coloros13_stock_boot.img.gz
+      DS_PATCH_BASE: https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/non-GKI
+      KSU_SETUP: https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          set -x
+          sudo apt-get update -qq || true
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev libncurses-dev \
+            zlib1g-dev xz-utils lzop cpio kmod device-tree-compiler dwarves \
+            rsync git curl wget unzip zip python3 ccache patch gzip \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu liblz4-tool \
+            gperf libxml2-utils || true
+          echo "--- tool versions ---"
+          python3 --version
+          clang --version 2>/dev/null | head -2 || true
+          curl --version | head -1
+          mkdir -p toolchain kernel output
+
+      - name: Download toolchains (clang-r383902b + GCC 4.9)
+        run: |
+          set -e
+          cd toolchain
+
+          echo "Downloading clang-r383902b..."
+          curl -fL "$CLANG_URL" -o clang.tar.gz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p clang && tar -xzf clang.tar.gz -C clang && rm -f clang.tar.gz
+
+          echo "Downloading GCC 4.9 (aarch64)..."
+          curl -fL "$GCC64_URL" -o gcc64.tar.gz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p gcc64 && tar -xzf gcc64.tar.gz -C gcc64 && rm -f gcc64.tar.gz
+
+          echo "Downloading GCC 4.9 (arm32)..."
+          curl -fL "$GCC32_URL" -o gcc32.tar.xz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p gcc32 && tar -xf gcc32.tar.xz -C gcc32 && rm -f gcc32.tar.xz
+
+          CLANG_BIN=$(find "$PWD/clang" -maxdepth 5 -type f -name clang -perm -111 | head -1 | xargs -r dirname)
+          GCC64_BIN=$(find "$PWD/gcc64" -maxdepth 5 -type f -name aarch64-linux-android-gcc -perm -111 | head -1 | xargs -r dirname)
+          GCC32_BIN=$(find "$PWD/gcc32" -maxdepth 5 -type f -name arm-linux-androideabi-gcc -perm -111 | head -1 | xargs -r dirname)
+
+          echo "CLANG_BIN=$CLANG_BIN"
+          echo "GCC64_BIN=$GCC64_BIN"
+          echo "GCC32_BIN=$GCC32_BIN"
+          [ -n "$CLANG_BIN" ] && [ -n "$GCC64_BIN" ] && [ -n "$GCC32_BIN" ] || { echo "toolchain not found"; exit 1; }
+
+          echo "CLANG_BIN=$CLANG_BIN" >> $GITHUB_ENV
+          echo "GCC64_BIN=$GCC64_BIN" >> $GITHUB_ENV
+          echo "GCC32_BIN=$GCC32_BIN" >> $GITHUB_ENV
+
+      - name: Clone kernel source
+        run: |
+          set -e
+          mkdir -p kernel
+          git clone --depth 1 -b "$KERNEL_BRANCH" "$KERNEL_REPO" kernel/source
+          cd kernel/source
+          echo "kernel version: $(make kernelversion 2>/dev/null || echo unknown)"
+
+      - name: Inject KernelSU-Next (legacy) and Droidspaces patches
+        run: |
+          set -e
+          cd kernel/source
+
+          echo "=== Inject KernelSU-Next legacy ==="
+          curl -fLSs "$KSU_SETUP" -o ksu-setup.sh
+          [ -s ksu-setup.sh ] || { echo "KSU setup.sh download failed"; exit 1; }
+          bash ksu-setup.sh
+
+          echo "=== Apply Droidspaces non-GKI patches ==="
+          curl -fLSs "$DS_PATCH_BASE/01.fix_kernel_panic_in_xt_qtaguid.patch" -o ds01.patch
+          curl -fLSs "$DS_PATCH_BASE/02.fix_restore%20cgroup%20file%20prefix%20handling%20.patch" -o ds02.patch
+          patch -p1 --forward < ds01.patch || echo "WARNING: ds01 patch skipped"
+          patch -p1 --forward < ds02.patch || echo "WARNING: ds02 patch skipped"
+
+          cp ../../patches/droidspaces.config arch/arm64/configs/droidspaces.config
+          echo "config fragment lines: $(grep -c CONFIG_ arch/arm64/configs/droidspaces.config)"
+
+      - name: Build kernel
+        run: |
+          set -e
+          cd kernel/source
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export PATH="$CLANG_BIN:$GCC64_BIN:$GCC32_BIN:$PATH"
+          export CROSS_COMPILE=aarch64-linux-android-
+          export CROSS_COMPILE_ARM32=arm-linux-androideabi-
+          export CLANG_TRIPLE=aarch64-linux-gnu-
+          export CC=clang
+
+          echo "=== make $DEFCONFIG ==="
+          make O=out CC=clang $DEFCONFIG
+
+          echo "=== merge Droidspaces config ==="
+          cat arch/arm64/configs/droidspaces.config >> out/.config
+          make O=out CC=clang olddefconfig
+
+          echo "=== verify key configs ==="
+          for c in CONFIG_KSU CONFIG_NAMESPACES CONFIG_PID_NS CONFIG_IPC_NS CONFIG_NET_NS CONFIG_CGROUPS CONFIG_OVERLAY_FS CONFIG_DEVTMPFS; do
+            grep -q "^$c=y" out/.config && echo "OK $c=y" || echo "MISSING $c"
+          done
+
+          echo "=== compile ==="
+          make O=out CC=clang -j$(nproc)
+
+          IMAGE="out/arch/arm64/boot/$KERNEL_IMAGE"
+          [ -f "$IMAGE" ] || { echo "kernel image missing"; exit 1; }
+          ls -lh "$IMAGE"
+          echo "IMAGE=$IMAGE" >> $GITHUB_ENV
+
+      - name: Repack boot.img
+        run: |
+          set -e
+          BUILD_DATE=$(date +%Y%m%d)
+          echo "BUILD_DATE=$BUILD_DATE" >> $GITHUB_ENV
+          gzip -dc "$STOCK_BOOT_GZ" > output/stock-boot.img
+          ls -lh output/stock-boot.img
+          bash Bin/pack-boot-image.sh \
+            "kernel/source/$IMAGE" \
+            output/stock-boot.img \
+            "output/boot-PDHM00-$BUILD_DATE.img"
+
+      - name: Package AnyKernel3 zip
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          cp "kernel/source/$IMAGE" AnyKernel3/
+
+          cat > AnyKernel3/anykernel.sh <<'AK3EOF'
+          ### AnyKernel3 Ramdisk Mod Script
+          ## osm0sis @ xda-developers
+
+          properties() { '
+          kernel.string=KernelSU-Next + Droidspaces for OPPO Ace2 (PDHM00)
+          do.devicecheck=0
+          do.modules=0
+          do.systemless=1
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=PDHM00
+          device.name2=OP4AD9
+          supported.versions=
+          supported.patchlevels=
+          '; }
+
+          block=auto;
+          is_slot_device=1;
+          ramdisk_compression=auto;
+
+          . tools/ak3-core.sh;
+
+          dump_boot;
+          write_boot;
+          AK3EOF
+          chmod +x AnyKernel3/anykernel.sh
+
+          cd AnyKernel3
+          zip -r9 "../output/AnyKernel3-KSU-Next-Droidspaces-PDHM00-$BUILD_DATE.zip" . -x '.git*' 'README.md'
+          ls -lh ../output/*.zip
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OPPO-Ace2-KernelSU-Next-Droidspaces
+          path: |
+            output/*.img
+            output/*.zip
+          retention-days: 30
