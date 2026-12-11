@@ -23,7 +23,9 @@ jobs:
       GCC32_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz
       STOCK_BOOT_GZ: boot/PDHM00_coloros13_stock_boot.img.gz
       DS_PATCH_BASE: https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/non-GKI
-      KSU_SETUP: https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh
+      # KernelSU-Next legacy 注入的 v3.4.2 代码在 4.19 上引用了不存在的
+      # linux/pgtable.h，无法编译；ReSukiSU 是 Next 系对 non-GKI/4.19 兼容的分支。
+      KSU_SETUP: https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh
 
     steps:
       - name: Checkout
@@ -104,12 +106,12 @@ jobs:
           cd kernel/source
           echo "kernel version: $(make kernelversion 2>/dev/null || echo unknown)"
 
-      - name: Inject KernelSU-Next (legacy) and Droidspaces patches
+      - name: Inject ReSukiSU and Droidspaces patches
         run: |
           set -e
           cd kernel/source
 
-          echo "=== Inject KernelSU-Next legacy ==="
+          echo "=== Inject ReSukiSU ==="
           curl -fLSs "$KSU_SETUP" -o ksu-setup.sh
           [ -s ksu-setup.sh ] || { echo "KSU setup.sh download failed"; exit 1; }
           bash ksu-setup.sh
