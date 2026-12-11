@@ -125,6 +125,13 @@ jobs:
           cp ../../patches/droidspaces.config arch/arm64/configs/droidspaces.config
           echo "config fragment lines: $(grep -c CONFIG_ arch/arm64/configs/droidspaces.config)"
 
+          echo "=== patch Makefile: skip broken headers_install ==="
+          # vendor 的 techpack 头文件 smartpa_pm.h 注释不合法，unifdef 会报错；
+          # boot.img 编译并不需要安装 UAPI 头文件，直接去掉相关规则。
+          sed -i '/hdr-inst)=techpack/d' Makefile
+          sed -i 's/^samples: headers_install/samples:/' Makefile
+          sed -i 's|^Documentation/ samples/: headers_install|Documentation/ samples/:|' Makefile
+
       - name: Build kernel
         run: |
           set -eo pipefail
@@ -145,6 +152,9 @@ jobs:
           # 关闭 samples：它会触发 headers_install，而这棵 vendor 树的
           # smartpa_pm.h 注释不合法，会让 unifdef 报错中断构建（对 boot.img 无用）。
           echo "# CONFIG_SAMPLES is not set" >> out/.config
+          # ReSukiSU/BakaSU 默认 Tracepoint hook 只支持 GKI2(5.10+)，4.19 必须改 manual hook
+          ./scripts/config --file out/.config -d CONFIG_KSU_TRACEPOINT_HOOK
+          ./scripts/config --file out/.config -e CONFIG_KSU_MANUAL_HOOK
           make O=out CC=clang olddefconfig
 
           echo "=== verify key configs ==="
