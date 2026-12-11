@@ -79,7 +79,7 @@ inputs:
 
 - 内核源码：`jacid233/android_kernel_oplus_sm8250` 的 `oss-t` 分支，defconfig 为 `stock_defconfig`
 - 编译器：`clang-r383902b` + GCC 4.9（`aarch64-linux-android-4.9` / `arm-linux-androideabi-4.9`）
-- Root：内置 **KernelSU-Next `legacy` 分支**（4.19 non-GKI 不能用 KSU-Next 的 main）
+- Root：内置 **官方 KernelSU v0.9.5**（kprobes 方案，是最后一个支持 non-GKI/4.19 的官方版本；KSU-Next 3.x 和 ReSukiSU 的 manual hook 都无法在 4.19 直接编译）
 - Droidspaces：应用官方 non-GKI 两个补丁（`xt_qtaguid`、`cgroup 文件前缀`）并合并 `patches/droidspaces.config`
 - 同时输出 **AnyKernel3 ZIP** 和 **可直接 `fastboot flash boot` 的 boot.img**
 
@@ -89,7 +89,7 @@ inputs:
 2. 如果自己的系统版本不同，建议换成自己手机当前 ROM 的 stock boot.img（root 下 `dd if=/dev/block/by-name/boot_a`，或从同版本 OTA 提取）：放进仓库的 `boot/` 目录，或用直链。
 3. Actions → **Build Non-GKI Kernel with KSU & SuSFS** → **Run workflow**
 4. `CONFIG_FILE` 选 `op4ad9.json`；`SOURCE_BOOT_IMAGE` 可填直链或仓库内相对路径（留空则用 `op4ad9.json` 里的内置路径）。
-4. 构建完成后下载两个 artifact：`AnyKernel3-KSU-Next-Droidspaces-PDHM00-*.zip` 和 `boot-op4ad9-*.img`。
+4. 构建完成后下载 artifact `OPPO-Ace2-KernelSU-v095-Droidspaces`，里面包含 `AnyKernel3-KSU-Next-Droidspaces-PDHM00-*.zip` 和 `boot-PDHM00-*.img` 两个文件。
 
 刷入前务必：解锁 BL、备份 `boot_a` / `boot_b`。A/B 设备建议两个槽都刷：
 
