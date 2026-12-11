@@ -210,7 +210,7 @@ jobs:
 
       - name: Repack boot.img
         run: |
-          set -e
+          set -eo pipefail
           BUILD_DATE=$(date +%Y%m%d)
           echo "BUILD_DATE=$BUILD_DATE" >> $GITHUB_ENV
           gzip -dc "$STOCK_BOOT_GZ" > output/stock-boot.img
@@ -218,7 +218,7 @@ jobs:
           bash Bin/pack-boot-image.sh \
             "kernel/source/$IMAGE" \
             output/stock-boot.img \
-            "output/boot-PDHM00-$BUILD_DATE.img"
+            "output/boot-PDHM00-$BUILD_DATE.img" 2>&1 | tee repack.log
 
       - name: Package AnyKernel3 zip
         run: |
@@ -261,8 +261,26 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: OPPO-Ace2-KernelSU-Next-Droidspaces
+          name: OPPO-Ace2-KernelSU-v095-Droidspaces
           path: |
             output/*.img
             output/*.zip
           retention-days: 30
+
+      - name: Dump any failure log to ci-debug
+        if: failure()
+        run: |
+          mkdir -p debug
+          {
+            echo "=== failure diagnostics run $GITHUB_RUN_ID ==="
+            for f in kernel/source/build.log repack.log package.log; do
+              echo "===== $f ====="
+              tail -120 "$f" 2>/dev/null || echo "(missing)"
+            done
+          } > debug/build-failure.log
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout -B ci-debug
+          git add -f debug/build-failure.log
+          git commit -m "ci: failure diagnostics ($GITHUB_RUN_ID)" || true
+          git push -f origin ci-debug || true
