@@ -162,6 +162,8 @@ jobs:
         run: |
           set -eo pipefail
           cd kernel/source
+          # 记录整个构建过程输出，便于失败诊断（含 olddefconfig 阶段）
+          exec > >(tee build.log) 2>&1
           export ARCH=arm64
           export SUBARCH=arm64
           export PATH="$CLANG_BIN:$GCC64_BIN:$GCC32_BIN:$PATH"
@@ -193,7 +195,7 @@ jobs:
           done
 
           echo "=== compile ==="
-          make O=out CC=clang -j$(nproc) 2>&1 | tee build.log
+          make O=out CC=clang -j$(nproc)
 
           IMAGE="out/arch/arm64/boot/$KERNEL_IMAGE"
           [ -f "$IMAGE" ] || { echo "kernel image missing"; exit 1; }
