@@ -23,9 +23,9 @@ jobs:
       GCC32_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz
       STOCK_BOOT_GZ: boot/PDHM00_coloros13_stock_boot.img.gz
       DS_PATCH_BASE: https://raw.githubusercontent.com/ravindu644/Droidspaces-OSS/main/Documentation/resources/kernel-patches/non-GKI
-      # KernelSU v0.9.5 是最后一个支持 non-GKI/4.19 的官方版本，
-      # 使用 kprobes，不需要手动在内核源码里插 hook。
-      KSU_SETUP: https://raw.githubusercontent.com/tiann/KernelSU/v0.9.5/kernel/setup.sh
+      # KernelSU-Next v3.2.0-legacy：带 kprobes hook 且 sucompat.c 对
+      # linux/pgtable.h 有版本判断，理论上可在 4.19 non-GKI 上编译。
+      KSU_SETUP: https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/v3.2.0-legacy/kernel/setup.sh
 
     steps:
       - name: Checkout
@@ -106,17 +106,16 @@ jobs:
           cd kernel/source
           echo "kernel version: $(make kernelversion 2>/dev/null || echo unknown)"
 
-      - name: Inject KernelSU v0.9.5 and Droidspaces patches
+      - name: Inject KernelSU-Next v3.2.0-legacy and Droidspaces patches
         run: |
           set -e
           cd kernel/source
 
-          echo "=== Inject KernelSU v0.9.5 ==="
+          echo "=== Inject KernelSU-Next v3.2.0-legacy ==="
           curl -fLSs "$KSU_SETUP" -o ksu-setup.sh
           [ -s ksu-setup.sh ] || { echo "KSU setup.sh download failed"; exit 1; }
-          # 必须显式传 tag：v0.9.5 的 setup.sh 无参数时会 checkout 仓库当前最新 tag（现在是 3.x），
-          # 那套代码在 4.19 上引用 linux/pgtable.h，无法编译。
-          bash ksu-setup.sh v0.9.5
+          # 显式传 tag，避免 checkout 到更新的 3.4.x（那版在 4.19 上引用 linux/pgtable.h）
+          bash ksu-setup.sh v3.2.0-legacy
 
           # KernelSU v0.9.5 的 init.c 使用了 5.x 才有的 MODULE_IMPORT_NS 宏，
           # 在 4.19 上会被 clang 解析成函数声明而报错；这行只是命名空间声明，删掉不影响功能。
@@ -161,6 +160,9 @@ jobs:
           # 关闭 samples：它会触发 headers_install，而这棵 vendor 树的
           # smartpa_pm.h 注释不合法，会让 unifdef 报错中断构建（对 boot.img 无用）。
           echo "# CONFIG_SAMPLES is not set" >> out/.config
+          # KSU-Next v3.2.0-legacy 的 kprobes hook 对 4.19 兼容，显式选定
+          ./scripts/config --file out/.config -d CONFIG_KSU_MANUAL_HOOK 2>/dev/null || true
+          ./scripts/config --file out/.config -e CONFIG_KSU_KPROBES_HOOK 2>/dev/null || true
           make O=out CC=clang olddefconfig
 
           echo "=== verify key configs ==="
@@ -261,7 +263,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: OPPO-Ace2-KernelSU-v095-Droidspaces
+          name: OPPO-Ace2-KSU-Droidspaces
           path: |
             output/*.img
             output/*.zip
