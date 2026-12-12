@@ -1,0 +1,134 @@
+=== failure diagnostics run 48947273932 ===
+===== kernel/source/build.log =====
+  CC      drivers/soc/qcom/dcc_v2.o
+  CC      drivers/usb/gadget/functions.o
+  CC      drivers/soc/qcom/service-notifier.o
+  CC      drivers/usb/host/xhci-hub.o
+  CC      drivers/usb/gadget/configfs.o
+  CC      drivers/soc/qcom/service-locator.o
+  CC      drivers/usb/pd/qpnp-pdphy.o
+  CC      drivers/soc/qcom/sysmon-qmi.o
+  CC      drivers/usb/host/xhci-dbg.o
+  CC      drivers/usb/gadget/u_f.o
+  CC      drivers/soc/qcom/subsys-pil-tz.o
+  AR      drivers/usb/pd/built-in.a
+  CC      drivers/usb/phy/phy.o
+  CC      drivers/usb/host/xhci-trace.o
+  AR      drivers/usb/gadget/built-in.a
+  CC      drivers/usb/host/xhci-pci.o
+  CC      drivers/usb/phy/of.o
+  CC      drivers/soc/qcom/peripheral-loader.o
+  CC      drivers/usb/host/xhci-plat.o
+  CC      drivers/usb/phy/phy-generic.o
+  CC      drivers/usb/serial/usb-serial.o
+  AR      drivers/usb/host/built-in.a
+  CC      drivers/usb/storage/scsiglue.o
+  CC      drivers/usb/phy/phy-qcom-emu.o
+  CC      drivers/usb/phy/phy-msm-ssusb-qmp.o
+  CC      drivers/soc/qcom/spcom.o
+  CC      drivers/usb/storage/protocol.o
+  CC      drivers/usb/serial/generic.o
+  CC      drivers/usb/phy/phy-msm-snps-hs.o
+  CC      drivers/usb/storage/transport.o
+  CC      drivers/soc/qcom/smcinvoke.o
+  AR      drivers/usb/phy/built-in.a
+  AR      drivers/usb/typec/altmodes/built-in.a
+  AR      drivers/usb/typec/fusb302/built-in.a
+  AR      drivers/usb/typec/mux/built-in.a
+  CC      drivers/usb/typec/class.o
+  CC      drivers/usb/serial/bus.o
+  CC      drivers/usb/serial/cp210x.o
+  CC      drivers/usb/typec/mux.o
+  CC      drivers/usb/storage/usb.o
+  CC      drivers/usb/serial/ftdi_sio.o
+  CC      drivers/usb/typec/bus.o
+  CC      drivers/soc/qcom/rq_stats.o
+  CC      drivers/soc/qcom/subsystem_notif.o
+  AR      drivers/usb/typec/built-in.a
+  CC      drivers/soc/qcom/subsystem_restart.o
+  CC      drivers/usb/storage/initializers.o
+  AR      drivers/usb/serial/built-in.a
+  CC      drivers/usb/storage/sierra_ms.o
+  CC      drivers/soc/qcom/ramdump.o
+  CC      drivers/usb/storage/option_ms.o
+  CC      drivers/soc/qcom/microdump_collector.o
+  CC      drivers/soc/qcom/eud.o
+  CC      drivers/usb/storage/usual-tables.o
+  CC      drivers/soc/qcom/socinfo.o
+  AR      drivers/usb/storage/built-in.a
+  AR      drivers/usb/built-in.a
+  CC      drivers/soc/qcom/watchdog_v2.o
+  CC      drivers/soc/qcom/oplus_watchdog_util.o
+  CC      drivers/soc/qcom/fsa4480-i2c.o
+  CC      drivers/soc/qcom/glink_probe.o
+  CC      drivers/soc/qcom/glink_pkt.o
+  CC      drivers/soc/qcom/smp2p_sleepstate.o
+  CC      drivers/soc/qcom/qdss_bridge.o
+  CC      drivers/soc/qcom/qbt_handler.o
+  CC      drivers/soc/qcom/qsee_ipc_irq.o
+  CC      drivers/soc/qcom/qsee_ipc_irq_bridge.o
+  CC      drivers/soc/qcom/qpnp-pbs.o
+  CC      drivers/soc/qcom/system_pm.o
+  CC      drivers/soc/qcom/event_timer.o
+  CC      drivers/soc/qcom/rpmh_master_stat.o
+  CC      drivers/soc/qcom/rpmh_modem_sleepinfo.o
+  CC      drivers/soc/qcom/rpm_stats.o
+  CC      drivers/soc/qcom/ddr_stats.o
+  CC      drivers/soc/qcom/msm_performance.o
+  CC      drivers/soc/qcom/cdsprm.o
+  CC      drivers/soc/qcom/crypto-qti-common.o
+  CC      drivers/soc/qcom/crypto-qti-tz.o
+  CC      drivers/soc/qcom/serial_num.o
+  CC [M]  drivers/soc/qcom/llcc_perfmon.o
+  AR      drivers/soc/qcom/built-in.a
+  AR      drivers/soc/built-in.a
+  AR      drivers/built-in.a
+  GEN     .version
+  CHK     include/generated/compile.h
+  AR      built-in.a
+  MODPOST vmlinux.o
+WARNING: EXPORT symbol "gsi_write_channel_scratch" [vmlinux] version generation failed, symbol will not be versioned.
+  KSYM    .tmp_kallsyms1.o
+  KSYM    .tmp_kallsyms2.o
+  LD      vmlinux
+  SORTEX  vmlinux
+  SYSMAP  System.map
+  OBJCOPY arch/arm64/boot/Image
+  Building modules, stage 2.
+  MODPOST 11 modules
+WARNING: EXPORT symbol "gsi_write_channel_scratch" [vmlinux] version generation failed, symbol will not be versioned.
+  CC      drivers/char/rdbg.mod.o
+  CC      drivers/media/platform/msm/dvb/adapter/mpq-adapter.mod.o
+  CC      drivers/media/platform/msm/dvb/demux/mpq-dmx-hw-plugin.mod.o
+  CC      drivers/media/usb/gspca/gspca_main.mod.o
+  CC      drivers/misc/wigig_sensing.mod.o
+  CC      drivers/net/wireless/ath/wil6210/wil6210.mod.o
+  CC      drivers/platform/msm/msm_11ad/msm_11ad_proxy.mod.o
+  CC      drivers/soc/qcom/llcc_perfmon.mod.o
+  CC      drivers/video/backlight/lcd.mod.o
+  CC      techpack/data/drivers/rmnet/perf/rmnet_perf.mod.o
+  CC      techpack/data/drivers/rmnet/shs/rmnet_shs.mod.o
+  LD [M]  drivers/char/rdbg.ko
+  LD [M]  drivers/media/platform/msm/dvb/adapter/mpq-adapter.ko
+  LD [M]  drivers/media/platform/msm/dvb/demux/mpq-dmx-hw-plugin.ko
+  LD [M]  drivers/media/usb/gspca/gspca_main.ko
+  LD [M]  drivers/misc/wigig_sensing.ko
+  LD [M]  drivers/net/wireless/ath/wil6210/wil6210.ko
+  LD [M]  drivers/platform/msm/msm_11ad/msm_11ad_proxy.ko
+  LD [M]  drivers/soc/qcom/llcc_perfmon.ko
+  LD [M]  techpack/data/drivers/rmnet/perf/rmnet_perf.ko
+  LD [M]  drivers/video/backlight/lcd.ko
+  LD [M]  techpack/data/drivers/rmnet/shs/rmnet_shs.ko
+make[1]: Leaving directory '/home/runner/work/Kernel_Build_NonGKI/Kernel_Build_NonGKI/kernel/source/out'
+===== repack.log =====
+=== Boot Image Repacking ===
+Kernel image:  kernel/source/out/arch/arm64/boot/Image
+Stock boot:    output/stock-boot.img
+Output boot:   output/boot-PDHM00-20261212.img
+stock: header_version=2 page_size=4096 kernel=47044624 ramdisk=1012157 second=0
+preserved tail (DTB etc): 52596736 bytes, first magic=d00dfeed
+OK: wrote /home/runner/work/Kernel_Build_NonGKI/Kernel_Build_NonGKI/output/boot-PDHM00-20261212.img (105340928 bytes, kernel 51722256 bytes, stock 100663296 bytes, ramdisk@51728384)
+-rw-r--r-- 1 runner runner 101M Dec 12 07:44 /home/runner/work/Kernel_Build_NonGKI/Kernel_Build_NonGKI/output/boot-PDHM00-20261212.img
+Boot image repacking complete!
+===== package.log =====
+(missing)
