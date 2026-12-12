@@ -252,9 +252,12 @@ jobs:
           supported.patchlevels=
           '; }
 
-          block=auto;
-          is_slot_device=1;
-          ramdisk_compression=auto;
+          # 新版 AnyKernel3 (osm0sis master) 读的是大写变量；老版小写 block/is_slot_device
+          # 会被忽略，导致 "Unable to determine partition. Aborting..."
+          BLOCK=auto;
+          IS_SLOT_DEVICE=auto;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
 
           . tools/ak3-core.sh;
 
