@@ -275,8 +275,8 @@ jobs:
         with:
           name: OPPO-Ace2-KSU-Droidspaces
           path: |
-            output/*.img
-            output/*.zip
+            output/boot-*.img
+            output/AnyKernel3-*.zip
           retention-days: 30
 
       - name: Dump any failure log to ci-debug
