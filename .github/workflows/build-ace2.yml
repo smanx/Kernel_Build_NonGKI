@@ -124,6 +124,13 @@ jobs:
             echo "removed MODULE_IMPORT_NS from kernelsu init.c"
           fi
 
+          # KSU-Next 用 >=4.14.222 判断 strscpy_pad 是否存在，但该函数实际 5.4 才引入；
+          # 4.19 会误入新分支报 implicit declaration。改为 5.4.0 让它走自带 fallback。
+          if [ -f drivers/kernelsu/compat/kernel_compat.h ]; then
+            sed -i 's/KERNEL_VERSION(4, 14, 222)/KERNEL_VERSION(5, 4, 0)/' drivers/kernelsu/compat/kernel_compat.h
+            echo "fixed strscpy_pad version guard for 4.19"
+          fi
+
           echo "=== Apply Droidspaces non-GKI patches ==="
           curl -fLSs "$DS_PATCH_BASE/01.fix_kernel_panic_in_xt_qtaguid.patch" -o ds01.patch
           curl -fLSs "$DS_PATCH_BASE/02.fix_restore%20cgroup%20file%20prefix%20handling%20.patch" -o ds02.patch
