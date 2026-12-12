@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      MAKE_RELEASE:
+        description: '构建完成后发布到 GitHub Release'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -228,10 +234,12 @@ jobs:
           echo "BUILD_DATE=$BUILD_DATE" >> $GITHUB_ENV
           gzip -dc "$STOCK_BOOT_GZ" > output/stock-boot.img
           ls -lh output/stock-boot.img
+          BOOT_NAME="OPPO-Ace2-ColorOS13-KSU-Next-v3.2.0-Droidspaces-4.19.157-$BUILD_DATE.img"
+          echo "BOOT_NAME=$BOOT_NAME" >> $GITHUB_ENV
           bash Bin/pack-boot-image.sh \
             "kernel/source/$IMAGE" \
             output/stock-boot.img \
-            "output/boot-PDHM00-$BUILD_DATE.img" 2>&1 | tee repack.log
+            "output/$BOOT_NAME" 2>&1 | tee repack.log
 
       - name: Package AnyKernel3 zip
         run: |
@@ -271,7 +279,9 @@ jobs:
           chmod +x AnyKernel3/anykernel.sh
 
           cd AnyKernel3
-          zip -r9 "../output/AnyKernel3-KSU-Next-Droidspaces-PDHM00-$BUILD_DATE.zip" . -x '.git*' 'README.md'
+          AK3_NAME="AnyKernel3-OPPO-Ace2-ColorOS13-KSU-Next-v3.2.0-Droidspaces-$BUILD_DATE.zip"
+          echo "AK3_NAME=$AK3_NAME" >> $GITHUB_ENV
+          zip -r9 "../output/$AK3_NAME" . -x '.git*' 'README.md'
           ls -lh ../output/*.zip
 
       - name: Upload artifacts
@@ -309,6 +319,47 @@ jobs:
           git add -f artifacts/
           git commit -m "ci: kernel artifacts from run $GITHUB_RUN_ID" || echo "nothing to commit"
           git push -f origin HEAD:ci-artifacts
+
+      - name: Publish GitHub Release
+        if: success() && (github.event_name == 'workflow_dispatch' && inputs.MAKE_RELEASE)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ace2-ksunext-droidspaces-${{ env.BUILD_DATE }}-r${{ github.run_number }}
+          name: OPPO Ace2 · KernelSU-Next v3.2.0 + Droidspaces (${{ env.BUILD_DATE }})
+          body: |
+            ## OPPO Ace2 (PDHM00 / OP4AD9) 内核 — KernelSU-Next + Droidspaces
+
+            这是为本机自编译的内核，已在真机验证：**9008 刷入 boot 分区后可正常开机，功能正常**。
+
+            ### 基于什么编译
+            - **内核源码**：[jacid233/android_kernel_oplus_sm8250](https://github.com/jacid233/android_kernel_oplus_sm8250) 的 `oss-t` 分支
+              （即官方 ColorOS 13 / Android 13 开源内核源码的整理版，已合并 vendor/techpack 驱动）
+            - **内核版本**：Linux 4.19.157-perf
+            - **配置**：源码自带 `stock_defconfig` + Droidspaces 功能补丁
+            - **编译器**：clang-r383902b + GCC 4.9（与源码作者推荐一致）
+            - **原厂 boot**：取自 ColorOS 13 官方原厂 boot 镜像（ramdisk + 多 DTB 区原样保留）
+
+            ### 加入了哪些功能
+            - **内核级 Root**：KernelSU-Next **v3.2.0-legacy**（kprobes hook，兼容 4.19 non-GKI）
+            - **Droidspaces / Docker / LXC 容器支持**：
+              - 应用 Droidspaces 官方 non-GKI 补丁（`xt_qtaguid`、`cgroup 文件前缀`）
+              - 开启完整 namespace / cgroup / netfilter / veth / bridge / macvlan / overlayfs 等容器所需选项
+              - 可运行完整 Linux 发行版（systemd / OpenRC）、Docker 容器
+            - **DTB 完整保留**：修复了打包时抹掉设备树导致无限重启的问题，fstab/分区表正常
+
+            ### 刷入方法
+            1. **推荐**：用 9008 把 `boot.img` 刷入 **boot 分区**（单分区，无需区分 A/B 槽）
+            2. 备用：TWRP 中卡刷 `AnyKernel3-*.zip`（若提示 Docker 目录红字，属 TWRP 扫描残留，不影响结果）
+            3. 刷前请备份原厂 boot
+            4. Root 管理器请安装 **KernelSU-Next v3.2.0** 版本 APK
+
+            ### 文件说明
+            - `OPPO-Ace2-...img`：可直接刷入 boot 分区的完整镜像
+            - `AnyKernel3-...zip`：TWRP 卡刷包
+          files: |
+            output/*.img
+            output/*.zip
+          generate_release_notes: false
 
       - name: Dump any failure log to ci-debug
         if: failure()
