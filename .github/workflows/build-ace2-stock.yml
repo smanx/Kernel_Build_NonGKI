@@ -1,0 +1,107 @@
+name: Build OPPO Ace2 STOCK kernel (diagnostic, no KSU / no Droidspaces)
+
+# 仅手动触发：用于判断 bootloop 是内核本体还是 KSU/Droidspaces 改动导致。
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    env:
+      KERNEL_REPO: https://github.com/jacid233/android_kernel_oplus_sm8250.git
+      KERNEL_BRANCH: oss-t
+      DEFCONFIG: stock_defconfig
+      KERNEL_IMAGE: Image
+      CLANG_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/clang-r383902b.tar.gz
+      GCC64_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/aarch64-linux-android-4.9.tar.gz
+      GCC32_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz
+      STOCK_BOOT_GZ: boot/PDHM00_coloros13_stock_boot.img.gz
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq || true
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev libncurses-dev \
+            zlib1g-dev xz-utils lzop cpio kmod device-tree-compiler dwarves \
+            rsync git curl wget unzip zip python3 ccache patch gzip \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu liblz4-tool \
+            gperf libxml2-utils || true
+          mkdir -p toolchain kernel output
+
+      - name: Download toolchains
+        run: |
+          set -e
+          cd toolchain
+          curl -fL "$CLANG_URL" -o clang.tar.gz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p clang && tar -xzf clang.tar.gz -C clang && rm -f clang.tar.gz
+          curl -fL "$GCC64_URL" -o gcc64.tar.gz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p gcc64 && tar -xzf gcc64.tar.gz -C gcc64 && rm -f gcc64.tar.gz
+          curl -fL "$GCC32_URL" -o gcc32.tar.xz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p gcc32 && tar -xf gcc32.tar.xz -C gcc32 && rm -f gcc32.tar.xz
+
+          find_bin() {
+            local root="$1" name="$2" p
+            find "$root" -mindepth 1 -maxdepth 6 -name "$name" 2>/dev/null | while IFS= read -r p; do
+              if { [ -f "$p" ] || [ -L "$p" ]; } && [ -x "$p" ]; then dirname "$p"; return 0; fi
+            done
+          }
+          CLANG_BIN=$(find_bin "$PWD/clang" clang)
+          GCC64_BIN=$(find_bin "$PWD/gcc64" aarch64-linux-android-gcc)
+          GCC32_BIN=$(find_bin "$PWD/gcc32" arm-linux-androideabi-gcc)
+          [ -n "$CLANG_BIN" ] && [ -n "$GCC64_BIN" ] && [ -n "$GCC32_BIN" ] || { echo "toolchain not found"; exit 1; }
+          "$CLANG_BIN/clang" --version | head -1
+          echo "CLANG_BIN=$CLANG_BIN" >> $GITHUB_ENV
+          echo "GCC64_BIN=$GCC64_BIN" >> $GITHUB_ENV
+          echo "GCC32_BIN=$GCC32_BIN" >> $GITHUB_ENV
+
+      - name: Clone kernel source
+        run: |
+          set -e
+          mkdir -p kernel
+          git clone --depth 1 -b "$KERNEL_BRANCH" "$KERNEL_REPO" kernel/source
+
+      - name: Build vanilla kernel (no KSU, no Droidspaces)
+        run: |
+          set -eo pipefail
+          cd kernel/source
+          # 只修编译环境问题，不改内核功能
+          sed -i '/hdr-inst)=techpack/d' Makefile
+          sed -i 's/^samples: headers_install/samples:/' Makefile
+          sed -i 's|^Documentation/ samples/: headers_install|Documentation/ samples/:|' Makefile
+
+          export ARCH=arm64 SUBARCH=arm64
+          export PATH="$CLANG_BIN:$GCC64_BIN:$GCC32_BIN:$PATH"
+          export CROSS_COMPILE=aarch64-linux-android-
+          export CROSS_COMPILE_ARM32=arm-linux-androideabi-
+          export CLANG_TRIPLE=aarch64-linux-gnu-
+
+          make O=out CC=clang "$DEFCONFIG"
+          echo "# CONFIG_SAMPLES is not set" >> out/.config
+          make O=out CC=clang olddefconfig
+          make O=out CC=clang -j$(nproc) 2>&1 | tee build.log
+
+          IMAGE="out/arch/arm64/boot/$KERNEL_IMAGE"
+          [ -f "$IMAGE" ] || { echo "kernel image missing"; exit 1; }
+          echo "IMAGE=$IMAGE" >> $GITHUB_ENV
+          ls -lh "$IMAGE"
+
+      - name: Repack boot.img (padded to stock size)
+        run: |
+          set -e
+          BUILD_DATE=$(date +%Y%m%d)
+          echo "BUILD_DATE=$BUILD_DATE" >> $GITHUB_ENV
+          gzip -dc "$STOCK_BOOT_GZ" > output/stock-boot.img
+          bash Bin/pack-boot-image.sh "kernel/source/$IMAGE" output/stock-boot.img "output/boot-stock-test-$BUILD_DATE.img"
+
+      - name: Upload diagnostic boot.img
+        uses: actions/upload-artifact@v4
+        with:
+          name: OPPO-Ace2-Stock-Kernel-Test
+          path: output/boot-stock-test-*.img
+          retention-days: 30

@@ -69,11 +69,17 @@ def main():
         out += second
         out += b"\x00" * (align(len(out), page_size) - len(out))
 
+    # 原厂 boot.img 会补齐到整个分区大小；我们按实际内容生成会小很多。
+    # 为保持与原厂镜像布局一致，补零到相同长度（若新内容更大则保持实际长度）。
+    if len(out) < len(stock):
+        out += b"\x00" * (len(stock) - len(out))
+
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "wb") as f:
         f.write(out)
 
-    print("OK: wrote %s (%d bytes, kernel %d bytes)" % (out_path, len(out), len(new_kernel)))
+    print("OK: wrote %s (%d bytes, kernel %d bytes, stock %d bytes)" %
+          (out_path, len(out), len(new_kernel), len(stock)))
     return 0
 
 
