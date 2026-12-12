@@ -286,16 +286,29 @@ jobs:
       - name: Publish artifacts to ci-artifacts branch
         if: success()
         run: |
-          mkdir -p artifacts
-          cp output/boot-*.img artifacts/ 2>/dev/null || true
-          cp output/AnyKernel3-*.zip artifacts/ 2>/dev/null || true
-          ls -lh artifacts/
+          set -e
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
-          git checkout -B ci-artifacts
+          # 用独立 worktree，避免与当前 checkout 的工作区冲突
+          rm -rf /tmp/ci-artifacts-wt
+          git fetch origin ci-artifacts || true
+          if git show-ref --verify --quiet refs/remotes/origin/ci-artifacts; then
+            git worktree add --detach /tmp/ci-artifacts-wt origin/ci-artifacts
+          else
+            git worktree add --detach --no-checkout /tmp/ci-artifacts-wt
+            cd /tmp/ci-artifacts-wt
+            git checkout --orphan ci-artifacts
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          cd /tmp/ci-artifacts-wt
+          git rm -rf artifacts >/dev/null 2>&1 || true
+          mkdir -p artifacts
+          cp "$GITHUB_WORKSPACE"/output/boot-*.img artifacts/ 2>/dev/null || true
+          cp "$GITHUB_WORKSPACE"/output/AnyKernel3-*.zip artifacts/ 2>/dev/null || true
+          ls -lh artifacts/
           git add -f artifacts/
-          git commit -m "ci: kernel artifacts from run $GITHUB_RUN_ID" || true
-          git push -f origin ci-artifacts
+          git commit -m "ci: kernel artifacts from run $GITHUB_RUN_ID" || echo "nothing to commit"
+          git push -f origin HEAD:ci-artifacts
 
       - name: Dump any failure log to ci-debug
         if: failure()
