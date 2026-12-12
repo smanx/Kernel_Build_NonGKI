@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Repack an Android boot.img with a new kernel, preserving ramdisk/dtb/cmdline.
+"""Repack an Android boot.img with a new kernel, preserving ramdisk / DTB / cmdline.
 
 Self-contained: no network and no external tools. Supports boot header v0-v4.
+CRITICAL: many vendor boot.img have a large DTB blob after the ramdisk.
+We must preserve it verbatim, otherwise the kernel cannot find fstab and
+the device bootloops at the logo.
 Usage: bootimg_repack.py <new_kernel> <stock_boot.img> <output_boot.img>
 """
 import os
@@ -50,27 +53,37 @@ def main():
     second_off = align(ramdisk_off + ramdisk_size, page_size)
 
     ramdisk = stock[ramdisk_off:ramdisk_off + ramdisk_size]
-    second = stock[second_off:second_off + second_size]
-    if len(ramdisk) != ramdisk_size or len(second) != second_size:
-        print("ERROR: stock boot.img truncated (unexpected ramdisk/second size)")
+    second = stock[second_off:second_off + second_size] if second_size else b""
+    if len(ramdisk) != ramdisk_size:
+        print("ERROR: stock boot.img truncated (unexpected ramdisk size)")
         return 1
 
-    # 复制原 header（含 cmdline / id / os_version / extra_cmdline），只改 kernel_size
+    # ===== 关键：保留 ramdisk (及 second) 之后的全部数据（DTB 区） =====
+    # 原厂 boot.img 在 ramdisk 之后还有几十 MB 的 DTB 区（d00dfeed）。
+    # 之前把它当 padding 抹成 0，导致内核读不到 fstab -> logo 处无限重启。
+    tail_start = second_off + second_size
+    tail = stock[tail_start:]
+    print("preserved tail (DTB etc): %d bytes, first magic=%s"
+          % (len(tail), tail[:4].hex() if tail else "<none>"))
+
+    # 复制原 header（含 cmdline / id / os_version / extra_cmdline），更新 kernel_size
     header = bytearray(stock[:page_size])
     struct.pack_into("<I", header, 8, len(new_kernel))
 
+    # 重新按新布局排列：header | new kernel | ramdisk | second | 原始tail(DTB)
     out = bytearray()
     out += header
     out += new_kernel
-    out += b"\x00" * (align(len(header) + len(new_kernel), page_size) - len(out))
+    out += b"\x00" * (align(len(out), page_size) - len(out))
+    new_ramdisk_off = len(out)
     out += ramdisk
     out += b"\x00" * (align(len(out), page_size) - len(out))
-    if second_size:
+    if second:
         out += second
         out += b"\x00" * (align(len(out), page_size) - len(out))
+    out += tail
 
-    # 原厂 boot.img 会补齐到整个分区大小；我们按实际内容生成会小很多。
-    # 为保持与原厂镜像布局一致，补零到相同长度（若新内容更大则保持实际长度）。
+    # 补齐到原厂镜像大小（保持分区布局一致）
     if len(out) < len(stock):
         out += b"\x00" * (len(stock) - len(out))
 
@@ -78,8 +91,8 @@ def main():
     with open(out_path, "wb") as f:
         f.write(out)
 
-    print("OK: wrote %s (%d bytes, kernel %d bytes, stock %d bytes)" %
-          (out_path, len(out), len(new_kernel), len(stock)))
+    print("OK: wrote %s (%d bytes, kernel %d bytes, stock %d bytes, ramdisk@%d)"
+          % (out_path, len(out), len(new_kernel), len(stock), new_ramdisk_off))
     return 0
 
 
