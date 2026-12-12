@@ -1,0 +1,95 @@
+name: Publish Release (from verified ci-artifacts)
+
+# 手动触发：从 ci-artifacts 分支取已验证的产物，重命名后发布到 GitHub Release。
+# 不需要重新编译内核。
+on:
+  workflow_dispatch:
+    inputs:
+      VERSION_TAG:
+        description: 'Release 版本标签（如 v1.0 或留空用日期）'
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout ci-artifacts branch
+        uses: actions/checkout@v4
+        with:
+          ref: ci-artifacts
+
+      - name: Prepare descriptive filenames
+        id: name
+        run: |
+          set -e
+          DATE=$(date +%Y%m%d)
+          TAG="${{ inputs.VERSION_TAG }}"
+          [ -n "$TAG" ] || TAG="ace2-ksunext-droidspaces-$DATE"
+          echo "TAG=$TAG" >> $GITHUB_ENV
+          echo "DATE=$DATE" >> $GITHUB_ENV
+
+          mkdir -p release
+          # 查找 ci-artifacts 里的产物
+          IMG=$(find . -maxdepth 3 -name 'boot-*.img' | head -1)
+          ZIP=$(find . -maxdepth 3 -name 'AnyKernel3-*.zip' | head -1)
+          [ -n "$IMG" ] && [ -f "$IMG" ] || { echo "no boot.img found"; exit 1; }
+          [ -n "$ZIP" ] && [ -f "$ZIP" ] || { echo "no AnyKernel3.zip found"; exit 1; }
+
+          BOOT_NAME="OPPO-Ace2-ColorOS13-KSU-Next-v3.2.0-Droidspaces-4.19.157-$DATE.img"
+          AK3_NAME="AnyKernel3-OPPO-Ace2-ColorOS13-KSU-Next-v3.2.0-Droidspaces-$DATE.zip"
+          cp "$IMG" "release/$BOOT_NAME"
+          cp "$ZIP" "release/$AK3_NAME"
+          echo "BOOT_NAME=$BOOT_NAME" >> $GITHUB_ENV
+          echo "AK3_NAME=$AK3_NAME" >> $GITHUB_ENV
+          ls -lh release/
+
+      - name: Generate SHA256
+        run: |
+          cd release
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: OPPO Ace2 · KernelSU-Next v3.2.0 + Droidspaces (${{ env.DATE }})
+          body: |
+            ## OPPO Ace2 (PDHM00 / OP4AD9) 内核 — KernelSU-Next + Droidspaces
+
+            本机自编译内核，已在真机验证：**9008 刷入 boot 分区后可正常开机，功能正常**。
+
+            ### 基于什么编译
+            - **内核源码**：[jacid233/android_kernel_oplus_sm8250](https://github.com/jacid233/android_kernel_oplus_sm8250) 的 `oss-t` 分支
+              （官方 ColorOS 13 / Android 13 开源内核源码整理版，已合并 vendor/techpack 驱动）
+            - **内核版本**：Linux 4.19.157-perf
+            - **配置**：源码自带 `stock_defconfig` + Droidspaces 功能补丁
+            - **编译器**：clang-r383902b + GCC 4.9
+            - **boot 基底**：ColorOS 13 官方原厂 boot 镜像（ramdisk + 多 DTB 区原样保留）
+
+            ### 加入了哪些功能
+            - **内核级 Root**：KernelSU-Next **v3.2.0-legacy**（kprobes hook，兼容 4.19 non-GKI）
+            - **Droidspaces / Docker / LXC 容器支持**：
+              - 应用 Droidspaces 官方 non-GKI 补丁（`xt_qtaguid`、`cgroup 文件前缀`）
+              - 开启完整 namespace / cgroup / netfilter / veth / bridge / macvlan / overlayfs 等容器所需选项
+              - 可运行完整 Linux 发行版（systemd / OpenRC）、Docker 容器
+            - **DTB 完整保留**：修复打包时抹掉设备树导致无限重启的问题，fstab/分区表正常
+
+            ### 刷入方法
+            1. **推荐**：用 9008 把 boot.img 刷入 **boot 分区**（单分区，无需区分 A/B 槽）
+            2. 备用：TWRP 卡刷 AnyKernel3 zip（若出现 Docker 目录红字，属 TWRP 扫描残留，不影响结果）
+            3. 刷前备份原厂 boot
+            4. Root 管理器安装 **KernelSU-Next v3.2.0** 版本 APK
+
+            ### 文件说明
+            - `OPPO-Ace2-ColorOS13-...img`：可直接刷入 boot 分区的完整镜像
+            - `AnyKernel3-OPPO-Ace2-ColorOS13-...zip`：TWRP 卡刷包
+            - `SHA256SUMS.txt`：校验和
+          files: |
+            release/*
+          generate_release_notes: false
