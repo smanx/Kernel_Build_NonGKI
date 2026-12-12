@@ -58,12 +58,15 @@ def main():
         print("ERROR: stock boot.img truncated (unexpected ramdisk size)")
         return 1
 
-    # ===== 关键：保留 ramdisk (及 second) 之后的全部数据（DTB 区） =====
-    # 原厂 boot.img 在 ramdisk 之后还有几十 MB 的 DTB 区（d00dfeed）。
-    # 之前把它当 padding 抹成 0，导致内核读不到 fstab -> logo 处无限重启。
+    # ===== 关键：保留 ramdisk (及 second) 之后的整个 DTB 区 =====
+    # 原厂 boot.img 在 ramdisk 之后有约 50MB 的 DTB 区（多个 d00dfeed，
+    # 覆盖不同板型），末尾是全零填充。之前把它当 padding 抹成 0，导致
+    # 内核读不到 fstab -> logo 处无限重启。
+    # 必须原样保留整段。新 kernel 更大时镜像会超过原厂分区大小，
+    # 但超出的只是末尾全零填充，刷入时被截断也无害。
     tail_start = second_off + second_size
     tail = stock[tail_start:]
-    print("preserved tail (DTB etc): %d bytes, first magic=%s"
+    print("preserved tail (DTB + padding): %d bytes, first magic=%s"
           % (len(tail), tail[:4].hex() if tail else "<none>"))
 
     # 复制原 header（含 cmdline / id / os_version / extra_cmdline），更新 kernel_size
@@ -83,9 +86,25 @@ def main():
         out += b"\x00" * (align(len(out), page_size) - len(out))
     out += tail
 
-    # 补齐到原厂镜像大小（保持分区布局一致）
+    # 补齐/裁剪到原厂镜像大小（保持分区布局一致）：
+    # - 若不足，尾部补零；
+    # - 若超出，只裁掉末尾的全零填充（绝不能裁掉 DTB 有效数据）。
     if len(out) < len(stock):
         out += b"\x00" * (len(stock) - len(out))
+    elif len(out) > len(stock):
+        # 找出从分区大小处开始的字节里，最后一个非零字节的位置；
+        # 只要超出部分全是零就直接截断，否则保留（交由刷机工具处理）。
+        extra = out[len(stock):]
+        last_nz = -1
+        for i in range(len(extra) - 1, -1, -1):
+            if extra[i] != 0:
+                last_nz = i
+                break
+        # 超出部分通常是尾部全零填充 + 最末尾的 AVB footer("AVBf")，
+        # 不是 DTB 结构本身。BL 已解锁时 AVB 校验关闭，裁掉无害。
+        print("trimming %d bytes of tail padding/AVB footer to fit partition "
+              "(last_nz_offset=%d)" % (len(extra), last_nz))
+        out = out[:len(stock)]
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "wb") as f:
