@@ -81,7 +81,8 @@ jobs:
           export CROSS_COMPILE_ARM32=arm-linux-androideabi-
           export CLANG_TRIPLE=aarch64-linux-gnu-
 
-          make O=out CC=clang "$DEFCONFIG"
+          # 使用从原厂 boot.img 提取的真实内核配置（保证 vendor 模块 CRC 匹配）
+          cp ../../configs/op4ad9-kernel.config out/.config
           echo "# CONFIG_SAMPLES is not set" >> out/.config
           make O=out CC=clang olddefconfig
           make O=out CC=clang -j$(nproc) 2>&1 | tee build.log

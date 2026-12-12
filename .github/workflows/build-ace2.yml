@@ -160,7 +160,10 @@ jobs:
           export CC=clang
 
           echo "=== make $DEFCONFIG ==="
-          make O=out CC=clang $DEFCONFIG
+          # 关键：使用从原厂 boot.img 内核里提取出来的真实 .config，
+          # 而不是源码里简版的 stock_defconfig。这样 vendor 模块的
+          # MODVERSIONS CRC 才能对得上，否则会 bootloop。
+          cp ../../configs/op4ad9-kernel.config out/.config
 
           echo "=== merge Droidspaces config ==="
           cat arch/arm64/configs/droidspaces.config >> out/.config
