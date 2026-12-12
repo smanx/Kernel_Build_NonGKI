@@ -283,6 +283,20 @@ jobs:
             output/AnyKernel3-*.zip
           retention-days: 30
 
+      - name: Publish artifacts to ci-artifacts branch
+        if: success()
+        run: |
+          mkdir -p artifacts
+          cp output/boot-*.img artifacts/ 2>/dev/null || true
+          cp output/AnyKernel3-*.zip artifacts/ 2>/dev/null || true
+          ls -lh artifacts/
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout -B ci-artifacts
+          git add -f artifacts/
+          git commit -m "ci: kernel artifacts from run $GITHUB_RUN_ID" || true
+          git push -f origin ci-artifacts
+
       - name: Dump any failure log to ci-debug
         if: failure()
         run: |
