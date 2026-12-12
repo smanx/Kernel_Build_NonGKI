@@ -18,9 +18,7 @@ jobs:
       KERNEL_BRANCH: oss-t
       DEFCONFIG: stock_defconfig
       KERNEL_IMAGE: Image
-      # 原厂内核由 clang 10.0.7 (Android NDK r21e) + binutils 2.27 编译，
-      # 用同款工具链以最大化可启动概率。
-      CLANG_URL: https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
+      CLANG_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/clang-r383902b.tar.gz
       GCC64_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/aarch64-linux-android-4.9.tar.gz
       GCC32_URL: https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-linux-androideabi-4.9.tar.xz
       STOCK_BOOT_GZ: boot/PDHM00_coloros13_stock_boot.img.gz
@@ -49,30 +47,22 @@ jobs:
           curl --version | head -1
           mkdir -p toolchain kernel output
 
-      - name: Download toolchains (NDK r21e clang 10.0.7 + binutils 2.27)
+      - name: Download toolchains (clang-r383902b + GCC 4.9)
         run: |
           set -e
           cd toolchain
 
-          echo "Downloading Android NDK r21e (clang 10.0.7)..."
-          curl -fL "$CLANG_URL" -o ndk.zip --connect-timeout 60 --retry 5 --retry-delay 5
-          unzip -q ndk.zip
-          NDK_ROOT="$PWD/android-ndk-r21e"
-          # NDK 的 clang 在 toolchains/llvm/prebuilt/linux-x86_64/bin
-          CLANG_BIN=$(find "$NDK_ROOT/toolchains/llvm/prebuilt" -mindepth 2 -maxdepth 3 -type d -name bin 2>/dev/null | head -1)
-          echo "NDK clang bin: $CLANG_BIN"
-          # 用 NDK 自带的 binutils(2.27) 目录，替换掉下面的 GCC 下载
-          NDK_AARCH64_BIN=$(find "$NDK_ROOT/toolchains/aarch64-linux-android-4.9/prebuilt" -mindepth 2 -maxdepth 3 -type d -name bin 2>/dev/null | head -1)
-          NDK_ARM_BIN=$(find "$NDK_ROOT/toolchains/arm-linux-androideabi-4.9/prebuilt" -mindepth 2 -maxdepth 3 -type d -name bin 2>/dev/null | head -1)
-          echo "NDK aarch64 bin: $NDK_AARCH64_BIN"
-          echo "NDK arm bin: $NDK_ARM_BIN"
-          # 把 NDK 的 clang/bin 作为 clang 来源，用软链接到期望位置
-          mkdir -p clang gcc64 gcc32
-          ln -sfn "$CLANG_BIN" clang/bin
-          ln -sfn "$NDK_AARCH64_BIN" gcc64/bin
-          ln -sfn "$NDK_ARM_BIN" gcc32/bin
+          echo "Downloading clang-r383902b..."
+          curl -fL "$CLANG_URL" -o clang.tar.gz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p clang && tar -xzf clang.tar.gz -C clang && rm -f clang.tar.gz
 
-          # 使用 NDK 自带的 binutils 2.27（已通过上面的软链接就位），不再单独下载 GCC
+          echo "Downloading GCC 4.9 (aarch64)..."
+          curl -fL "$GCC64_URL" -o gcc64.tar.gz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p gcc64 && tar -xzf gcc64.tar.gz -C gcc64 && rm -f gcc64.tar.gz
+
+          echo "Downloading GCC 4.9 (arm32)..."
+          curl -fL "$GCC32_URL" -o gcc32.tar.xz --connect-timeout 60 --retry 5 --retry-delay 5
+          mkdir -p gcc32 && tar -xf gcc32.tar.xz -C gcc32 && rm -f gcc32.tar.xz
 
           # 注意：这些工具链里的可执行文件常常是符号链接，不能用 -type f / -perm
           find_bin() {
@@ -87,10 +77,9 @@ jobs:
             done
           }
 
-          # 软链接目录直接展开为真实 bin 路径
-          CLANG_BIN=$(readlink -f "$PWD/clang/bin")
-          GCC64_BIN=$(readlink -f "$PWD/gcc64/bin")
-          GCC32_BIN=$(readlink -f "$PWD/gcc32/bin")
+          CLANG_BIN=$(find_bin "$PWD/clang" clang)
+          GCC64_BIN=$(find_bin "$PWD/gcc64" aarch64-linux-android-gcc)
+          GCC32_BIN=$(find_bin "$PWD/gcc32" arm-linux-androideabi-gcc)
 
           echo "CLANG_BIN=$CLANG_BIN"
           echo "GCC64_BIN=$GCC64_BIN"
@@ -162,8 +151,6 @@ jobs:
         run: |
           set -eo pipefail
           cd kernel/source
-          # 记录整个构建过程输出，便于失败诊断（含 olddefconfig 阶段）
-          exec > >(tee build.log) 2>&1
           export ARCH=arm64
           export SUBARCH=arm64
           export PATH="$CLANG_BIN:$GCC64_BIN:$GCC32_BIN:$PATH"
@@ -195,7 +182,7 @@ jobs:
           done
 
           echo "=== compile ==="
-          make O=out CC=clang -j$(nproc)
+          make O=out CC=clang -j$(nproc) 2>&1 | tee build.log
 
           IMAGE="out/arch/arm64/boot/$KERNEL_IMAGE"
           [ -f "$IMAGE" ] || { echo "kernel image missing"; exit 1; }
